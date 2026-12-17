@@ -1,0 +1,26 @@
+import { apiClient } from '@/lib/apiClient'
+import type { ApiEnvelope } from '@/types/api'
+
+export type SystemConfiguration = {
+  id: string
+  associationId: string
+  montoAportacionMensual: string
+  permiteExcepcionMonto: boolean
+  mesCierreAnual: number
+  montoMinimoFondoVoluntario: string
+  montoGastoAdministrativo: string
+  plazoMinimoRetiroAhorroDias: number
+  montoMultaInasistenciaReunion: string
+  periodoVigenciaTasasAnio: number
+  createdAt: string
+  updatedAt: string
+}
+
+export const configurationApi = {
+  get(signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<SystemConfiguration>>('/configuration', { signal })
+  },
+  update(input: Record<string, unknown>) {
+    return apiClient.put<ApiEnvelope<SystemConfiguration>>('/configuration', input)
+  },
+}

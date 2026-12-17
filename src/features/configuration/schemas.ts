@@ -1,0 +1,62 @@
+import { z } from 'zod'
+
+export const configurationSchema = z.object({
+  montoAportacionMensual: z
+    .string()
+    .trim()
+    .regex(/^\d{1,12}(\.\d{1,2})?$/, 'Usa un número positivo con hasta 2 decimales.')
+    .refine((value) => Number(value) > 0, 'El monto debe ser mayor que cero.'),
+  permiteExcepcionMonto: z.boolean(),
+  mesCierreAnual: z.coerce.number().int().min(1, 'Selecciona un mes válido.').max(12),
+  montoMinimoFondoVoluntario: z
+    .string()
+    .trim()
+    .regex(/^\d{1,12}(\.\d{1,2})?$/, 'Usa un número positivo con hasta 2 decimales.')
+    .refine((value) => Number(value) >= 0, 'El monto no puede ser negativo.'),
+  reason: z.string().trim().max(500).optional(),
+})
+
+export type ConfigurationForm = z.infer<typeof configurationSchema>
+
+const moneyText = z
+  .string()
+  .trim()
+  .regex(/^\d{1,12}(\.\d{1,2})?$/, 'Usa un número positivo con hasta 2 decimales.')
+
+export const institutionalConfigurationSchema = configurationSchema.extend({
+  montoGastoAdministrativo: moneyText.refine(
+    (value) => Number(value) >= 0,
+    'El gasto administrativo no puede ser negativo.',
+  ),
+  plazoMinimoRetiroAhorroDias: z.coerce
+    .number()
+    .int('Usa un número entero de días.')
+    .min(0, 'No puede ser negativo.')
+    .max(3650, 'Máximo 3650 días.'),
+  montoMultaInasistenciaReunion: moneyText.refine(
+    (value) => Number(value) >= 0,
+    'La multa no puede ser negativa.',
+  ),
+  periodoVigenciaTasasAnio: z.coerce
+    .number()
+    .int('Usa un año de 4 dígitos.')
+    .min(2000, 'Año inválido.')
+    .max(2100, 'Año inválido.'),
+})
+
+export type InstitutionalConfigurationForm = z.infer<typeof institutionalConfigurationSchema>
+
+export const MONTH_OPTIONS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+] as const

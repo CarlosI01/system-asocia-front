@@ -1,0 +1,256 @@
+import { CalendarClock, Coins, LockKeyhole, ReceiptText, Save, Scale, Settings2 } from 'lucide-react'
+import { Alert, Button, Card, CardHeader, Field, FormGrid, Input, PageHeader, Select, StatCard, Textarea } from '@/components/ui'
+import { ErrorState, LoadingState } from '@/components/ui/States'
+import { useConfiguration, useUpdateConfiguration } from '@/features/configuration/hooks'
+import { institutionalConfigurationSchema, MONTH_OPTIONS } from '@/features/configuration/schemas'
+import type { SystemConfiguration } from '@/features/configuration/api'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { getErrorMessage, useZodForm } from '@/lib/forms'
+import { money, number } from '@/lib/format'
+
+export default function SettingsPage() {
+  const configuration = useConfiguration()
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Administración institucional"
+        title="Parámetros de la Caja"
+        description="Valores configurables por la directiva sin modificar código: gasto administrativo, plazo de retiro del Ahorro Anual, multa por inasistencia y período de vigencia de tasas."
+      />
+
+      {configuration.isPending ? <LoadingState label="Cargando parámetros de la Caja…" /> : null}
+      {configuration.isError ? (
+        <ErrorState message={getErrorMessage(configuration.error)} onRetry={() => void configuration.refetch()} />
+      ) : null}
+      {configuration.data ? (
+        <ConfigurationParameters key={configuration.data.updatedAt} configuration={configuration.data} />
+      ) : null}
+    </div>
+  )
+}
+
+function ConfigurationParameters({ configuration }: { configuration: SystemConfiguration }) {
+  const canEdit = useAuthStore((state) => state.canAny(['members.manage', 'savings.collect', 'governance.manage']))
+  const mutation = useUpdateConfiguration()
+  const form = useZodForm(institutionalConfigurationSchema, {
+    montoAportacionMensual: configuration.montoAportacionMensual,
+    permiteExcepcionMonto: configuration.permiteExcepcionMonto,
+    mesCierreAnual: configuration.mesCierreAnual,
+    montoMinimoFondoVoluntario: configuration.montoMinimoFondoVoluntario,
+    montoGastoAdministrativo: configuration.montoGastoAdministrativo,
+    plazoMinimoRetiroAhorroDias: String(configuration.plazoMinimoRetiroAhorroDias),
+    montoMultaInasistenciaReunion: configuration.montoMultaInasistenciaReunion,
+    periodoVigenciaTasasAnio: String(configuration.periodoVigenciaTasasAnio),
+    reason: '',
+  })
+
+  function submit() {
+    const parsed = form.validate()
+    if (!parsed) return
+    mutation.mutate(
+      {
+        montoGastoAdministrativo: parsed.montoGastoAdministrativo,
+        plazoMinimoRetiroAhorroDias: parsed.plazoMinimoRetiroAhorroDias,
+        montoMultaInasistenciaReunion: parsed.montoMultaInasistenciaReunion,
+        periodoVigenciaTasasAnio: parsed.periodoVigenciaTasasAnio,
+        montoAportacionMensual: parsed.montoAportacionMensual,
+        permiteExcepcionMonto: parsed.permiteExcepcionMonto,
+        mesCierreAnual: parsed.mesCierreAnual,
+        montoMinimoFondoVoluntario: parsed.montoMinimoFondoVoluntario,
+        reason: parsed.reason || undefined,
+      },
+      {
+        onSuccess: () => form.reset({ ...form.values, reason: '' }),
+      },
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Gasto Administrativo"
+          value={money(configuration.montoGastoAdministrativo)}
+          tone="green"
+          icon={<ReceiptText size={15} />}
+          hint="Se descuenta en retiros del Ahorro Anual y en la liquidación"
+        />
+        <StatCard
+          label="Permanencia mínima"
+          value={`${number(configuration.plazoMinimoRetiroAhorroDias)} días`}
+          tone="blue"
+          icon={<LockKeyhole size={15} />}
+          hint="Desde el primer depósito del ciclo para retirar Ahorro Anual"
+        />
+        <StatCard
+          label="Multa por inasistencia"
+          value={money(configuration.montoMultaInasistenciaReunion)}
+          tone="amber"
+          icon={<Scale size={15} />}
+          hint="Falta injustificada registrada por Secretaría"
+        />
+        <StatCard
+          label="Vigencia de tasas"
+          value={String(configuration.periodoVigenciaTasasAnio)}
+          tone="violet"
+          icon={<CalendarClock size={15} />}
+          hint="Año del período tarifario vigente"
+        />
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Parámetros configurables"
+          description="Los cambios quedan auditados con usuario, fecha y motivo."
+          icon={<Settings2 size={16} />}
+        />
+        <div className="space-y-5 p-4">
+          {!canEdit ? <Alert tone="info" title="Modo solo lectura">Tu perfil puede consultar los parámetros institucionales, pero no modificarlos. Requiere permiso de administración, cobranza de ahorros o gobernanza.</Alert> : null}
+          {mutation.isError ? <Alert tone="error">{getErrorMessage(mutation.error)}</Alert> : null}
+          {mutation.isSuccess ? <Alert tone="success">Parámetros guardados y auditados correctamente.</Alert> : null}
+
+          <div>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Reglas de negocio de la directiva</p>
+            <FormGrid>
+              <Field
+                label="Gasto Administrativo (USD)"
+                required
+                error={form.errors.montoGastoAdministrativo}
+                hint="Valor automático por retiro de Ahorro Anual y por liquidación de haberes. Se registra como ingreso administrativo."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.montoGastoAdministrativo}
+                  onChange={(event) => form.setValue('montoGastoAdministrativo', event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Plazo mínimo de retiro del Ahorro Anual (días)"
+                required
+                error={form.errors.plazoMinimoRetiroAhorroDias}
+                hint="Por defecto 365 días desde el primer depósito del ciclo. Usa 0 para no exigir permanencia."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  max="3650"
+                  step="1"
+                  value={form.values.plazoMinimoRetiroAhorroDias}
+                  onChange={(event) => form.setValue('plazoMinimoRetiroAhorroDias', event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Multa por inasistencia a reunión (USD)"
+                required
+                error={form.errors.montoMultaInasistenciaReunion}
+                hint="Se genera automáticamente como multa pendiente al registrar Falta injustificada en Secretaría."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.montoMultaInasistenciaReunion}
+                  onChange={(event) => form.setValue('montoMultaInasistenciaReunion', event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Período de vigencia de tasas (año)"
+                required
+                error={form.errors.periodoVigenciaTasasAnio}
+                hint="Año del tarifario de crédito vigente. Editable anualmente."
+              >
+                <Input
+                  type="number"
+                  min="2000"
+                  max="2100"
+                  step="1"
+                  value={form.values.periodoVigenciaTasasAnio}
+                  onChange={(event) => form.setValue('periodoVigenciaTasasAnio', event.target.value)}
+                />
+              </Field>
+            </FormGrid>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-4">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Operación de aportaciones y ahorro</p>
+            <FormGrid>
+              <Field label="Cuota de Certificados de Aportación (USD)" required error={form.errors.montoAportacionMensual} hint="Cuota obligatoria mensual.">
+                <Input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.montoAportacionMensual}
+                  onChange={(event) => form.setValue('montoAportacionMensual', event.target.value)}
+                />
+              </Field>
+              <Field label="¿Permitir montos de excepción?" error={form.errors.permiteExcepcionMonto}>
+                <Select
+                  value={form.values.permiteExcepcionMonto ? 'true' : 'false'}
+                  onChange={(event) => form.setValue('permiteExcepcionMonto', event.target.value === 'true')}
+                >
+                  <option value="false">No, monto fijo obligatorio</option>
+                  <option value="true">Sí, permitir excepción justificada</option>
+                </Select>
+              </Field>
+              <Field label="Mes de cierre anual para retiros" required error={form.errors.mesCierreAnual}>
+                <Select
+                  value={String(form.values.mesCierreAnual)}
+                  onChange={(event) => form.setValue('mesCierreAnual', Number(event.target.value))}
+                >
+                  {MONTH_OPTIONS.map((month, index) => (
+                    <option key={month} value={index + 1}>{month}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Aporte mínimo del Ahorro Anual (USD)" error={form.errors.montoMinimoFondoVoluntario} hint="Usa 0.00 para no exigir mínimo.">
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.montoMinimoFondoVoluntario}
+                  onChange={(event) => form.setValue('montoMinimoFondoVoluntario', event.target.value)}
+                />
+              </Field>
+            </FormGrid>
+          </div>
+
+          <div className="rounded-xl border border-[#dbe6e0] bg-[#f8fbf9] p-3 text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
+            <p className="font-semibold text-[var(--foreground)]">Cómo se aplican los parámetros</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              <li><strong>Ahorro Anual:</strong> el retiro parcial se bloquea hasta cumplir {number(form.values.plazoMinimoRetiroAhorroDias || 0)} días desde el primer depósito del ciclo.</li>
+              <li><strong>Gasto Administrativo:</strong> al retirar Ahorro Anual se descuenta {money(form.values.montoGastoAdministrativo || '0')} del monto bruto; el comprobante muestra el gasto y el neto entregado.</li>
+              <li><strong>Secretaría:</strong> cada Falta injustificada genera una multa pendiente de {money(form.values.montoMultaInasistenciaReunion || '0')}.</li>
+              <li><strong>Créditos:</strong> las tasas del catálogo corresponden al período {form.values.periodoVigenciaTasasAnio || '—'} y se versionan al editarlas.</li>
+            </ul>
+          </div>
+
+          <FormGrid>
+            <Field label="Motivo del cambio" error={form.errors.reason} className="sm:col-span-2">
+              <Textarea rows={2} value={form.values.reason} onChange={(event) => form.setValue('reason', event.target.value)} placeholder="Ej. Actualización aprobada en Asamblea General…" />
+            </Field>
+          </FormGrid>
+
+          {canEdit ? (
+            <div className="flex justify-end">
+              <Button icon={<Save size={15} />} loading={mutation.isPending} onClick={submit}>
+                Guardar parámetros de la Caja
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+
+      <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-[11.5px] text-[var(--muted-foreground)]">
+        <Coins size={15} className="text-[var(--primary)]" />
+        Estos valores alimentan directamente la API: no es necesario modificar código para actualizar montos, plazos ni multas.
+      </div>
+    </div>
+  )
+}

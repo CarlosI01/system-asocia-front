@@ -1,0 +1,61 @@
+/* ==========================================================================
+   Panel Administrativo · Módulo de Socios
+   Tokens visuales institucionales (paleta #387948, Fraunces / Manrope)
+   aplicados únicamente al ámbito de las pantallas administrativas de socios
+   para no alterar el resto de la interfaz conectada.
+   ========================================================================== */
+
+.admin-legacy {
+  --background: #f6f8f6;
+  --foreground: #16231c;
+  --card: #ffffff;
+  --card-foreground: #16231c;
+  --primary: #387948;
+  --primary-hover: #2f6740;
+  --primary-foreground: #ffffff;
+  --primary-soft: #2f6740;
+  --secondary: #eef3ef;
+  --secondary-foreground: #1e3a2b;
+  --muted: #f1f4f2;
+  --muted-foreground: #64746c;
+  --accent: #e8f1eb;
+  --accent-foreground: #245a37;
+  --destructive: #b4432f;
+  --danger-soft: #fbede8;
+  --border: #e2e8e4;
+  --input: #d6dfd9;
+  --ring: #387948;
+  --radius: 12px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+.admin-legacy h1,
+.admin-legacy h2,
+.admin-legacy h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+.admin-legacy input[type='file'] {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 12px;
+}
+
+.admin-legacy input[type='file']::file-selector-button {
+  margin-right: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.admin-legacy input[type='file']::file-selector-button:hover {
+  background: var(--muted);
+}
