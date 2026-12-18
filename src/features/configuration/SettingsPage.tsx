@@ -35,6 +35,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
   const mutation = useUpdateConfiguration()
   const form = useZodForm(institutionalConfigurationSchema, {
     montoAportacionMensual: configuration.montoAportacionMensual,
+    montoAportacionInicial: configuration.montoAportacionInicial,
     permiteExcepcionMonto: configuration.permiteExcepcionMonto,
     mesCierreAnual: configuration.mesCierreAnual,
     montoMinimoFondoVoluntario: configuration.montoMinimoFondoVoluntario,
@@ -58,6 +59,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
         montoMultaInasistenciaReunion: parsed.montoMultaInasistenciaReunion,
         periodoVigenciaTasasAnio: parsed.periodoVigenciaTasasAnio,
         montoAportacionMensual: parsed.montoAportacionMensual,
+        montoAportacionInicial: parsed.montoAportacionInicial,
         permiteExcepcionMonto: parsed.permiteExcepcionMonto,
         mesCierreAnual: parsed.mesCierreAnual,
         montoMinimoFondoVoluntario: parsed.montoMinimoFondoVoluntario,
@@ -195,6 +197,21 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
                   onChange={(event) => form.setValue('montoAportacionMensual', event.target.value)}
                 />
               </Field>
+              <Field
+                label="Monto de Aportación Inicial (USD)"
+                required
+                error={form.errors.montoAportacionInicial}
+                hint="Se precarga en el alta de socios como pago único. Debe cubrir el Seguro de Desgravamen (USD 5.00)."
+              >
+                <Input
+                  type="number"
+                  min="5"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.montoAportacionInicial}
+                  onChange={(event) => form.setValue('montoAportacionInicial', event.target.value)}
+                />
+              </Field>
               <Field label="¿Permitir montos de excepción?" error={form.errors.permiteExcepcionMonto}>
                 <Select
                   value={form.values.permiteExcepcionMonto ? 'true' : 'false'}
@@ -287,6 +304,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
               <li><strong>Gasto Administrativo:</strong> al retirar Ahorro Anual se descuenta {money(form.values.montoGastoAdministrativo || '0')} del monto bruto; el comprobante muestra el gasto y el neto entregado.</li>
               <li><strong>Secretaría:</strong> cada Falta injustificada genera una multa pendiente de {money(form.values.montoMultaInasistenciaReunion || '0')}.</li>
               <li><strong>Créditos:</strong> las tasas del catálogo corresponden al período {form.values.periodoVigenciaTasasAnio || '—'} y se versionan al editarlas.</li>
+              <li><strong>Aportación Inicial:</strong> el alta de socio precarga y registra {money(form.values.montoAportacionInicial || '0')} como pago único configurado desde el servidor.</li>
             </ul>
           </div>
 

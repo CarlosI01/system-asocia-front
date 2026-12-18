@@ -1001,12 +1001,15 @@ export function MemberFormDialog({
                 ) : initialContribution ? (
                   <>
                     <div className="mt-3">
-                      <Field label="Total Aportación Inicial">
+                      <Field
+                        label="Total Aportación Inicial"
+                        hint="Monto configurado en Parámetros de la Caja."
+                      >
                         <Input
                           readOnly
                           value={money(initialContribution.totalAmount)}
                           className="cursor-not-allowed bg-white/70 font-semibold"
-                          aria-label="Total Aportación Inicial (valor fijo)"
+                          aria-label="Total Aportación Inicial (valor configurado)"
                         />
                       </Field>
                     </div>

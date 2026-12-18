@@ -24,6 +24,10 @@ const moneyText = z
   .regex(/^\d{1,12}(\.\d{1,2})?$/, 'Usa un número positivo con hasta 2 decimales.')
 
 export const institutionalConfigurationSchema = configurationSchema.extend({
+  montoAportacionInicial: moneyText.refine(
+    (value) => Number(value) >= 5,
+    'El monto de Aportación Inicial debe cubrir al menos el Seguro de Desgravamen (USD 5.00).',
+  ),
   montoGastoAdministrativo: moneyText.refine(
     (value) => Number(value) >= 0,
     'El gasto administrativo no puede ser negativo.',

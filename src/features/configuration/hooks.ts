@@ -28,6 +28,7 @@ export function useUpdateConfiguration() {
       void client.invalidateQueries({ queryKey: ['dashboard', scope] })
       void client.invalidateQueries({ queryKey: ['credit', scope] })
       void client.invalidateQueries({ queryKey: ['secretariat', scope] })
+      void client.invalidateQueries({ queryKey: ['members', scope] })
     },
   })
 }
