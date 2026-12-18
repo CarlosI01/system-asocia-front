@@ -75,6 +75,13 @@ export type UploadMemberDocumentInput = {
   contentBase64: string
 }
 
+export type MemberBeneficiary = {
+  fullName: string
+  identityNumber: string | null
+  relationship: string | null
+  updatedAt: string | null
+}
+
 export type MemberDetail = {
   member: {
     id: string
@@ -86,6 +93,19 @@ export type MemberDetail = {
     endedOn: string | null
     recommendedByMemberId: string | null
     recommendedBy: { memberId: string; memberCode: string; name: string } | null
+    isSocio15Septiembre: boolean | null
+    representedByMemberId: string | null
+    representedBy: {
+      memberId: string
+      memberCode: string
+      name: string
+      identityType: string | null
+      identityNumber: string | null
+      identityLast4: string | null
+    } | null
+    authorizationAccepted: boolean
+    termsAccepted: boolean
+    authorizationAcceptedAt: string | null
     version: number
     createdAt: string
     updatedAt: string
@@ -96,9 +116,15 @@ export type MemberDetail = {
     familyNames: string
     name: string
     birthDate: string | null
+    birthPlace: string | null
+    nationality: string | null
+    occupation: string | null
     identityType: string | null
     identityNumber: string | null
     identityLast4: string | null
+    addressLine: string | null
+    city: string | null
+    province: string | null
     createdAt: string
     updatedAt: string
   }
@@ -159,6 +185,8 @@ export type MemberDetail = {
   }>
   initialContribution: MemberInitialContribution | null
   documents: MemberDocument[]
+  beneficiary: MemberBeneficiary | null
+  planillaLuz: MemberDocument | null
   cedulaPdf: MemberCedulaPdf | null
   user: {
     id: string
@@ -235,6 +263,11 @@ export const membersApi = {
     const formData = new FormData()
     formData.append('file', file, file.name)
     return apiClient.post<ApiEnvelope<MemberCedulaPdf>>(`/members/${memberId}/cedula-pdf`, formData)
+  },
+  uploadPlanillaLuz(memberId: string, file: File) {
+    const formData = new FormData()
+    formData.append('file', file, file.name)
+    return apiClient.post<ApiEnvelope<MemberDocument>>(`/members/${memberId}/planilla-luz`, formData)
   },
   async downloadCedulaPdf(memberId: string, options?: { inline?: boolean }) {
     const response = await apiClient.raw(`/members/${memberId}/cedula-pdf`, {

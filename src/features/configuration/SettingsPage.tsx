@@ -42,6 +42,9 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
     plazoMinimoRetiroAhorroDias: String(configuration.plazoMinimoRetiroAhorroDias),
     montoMultaInasistenciaReunion: configuration.montoMultaInasistenciaReunion,
     periodoVigenciaTasasAnio: String(configuration.periodoVigenciaTasasAnio),
+    planillaLuzObligatoria: configuration.planillaLuzObligatoria,
+    textoAutorizacionCaja: configuration.textoAutorizacionCaja,
+    textoTerminosCondiciones: configuration.textoTerminosCondiciones,
     reason: '',
   })
 
@@ -58,6 +61,9 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
         permiteExcepcionMonto: parsed.permiteExcepcionMonto,
         mesCierreAnual: parsed.mesCierreAnual,
         montoMinimoFondoVoluntario: parsed.montoMinimoFondoVoluntario,
+        planillaLuzObligatoria: parsed.planillaLuzObligatoria,
+        textoAutorizacionCaja: parsed.textoAutorizacionCaja,
+        textoTerminosCondiciones: parsed.textoTerminosCondiciones,
         reason: parsed.reason || undefined,
       },
       {
@@ -219,6 +225,59 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
                 />
               </Field>
             </FormGrid>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-4">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Ficha de Inscripción, documentos y autorizaciones
+            </p>
+            <div className="space-y-4">
+              <Field
+                label="¿Planilla de luz obligatoria en la ficha del socio?"
+                error={form.errors.planillaLuzObligatoria}
+                hint="Si está activa, el formulario de alta exige adjuntar la planilla de luz (PDF o imagen)."
+              >
+                <Select
+                  value={form.values.planillaLuzObligatoria ? 'true' : 'false'}
+                  onChange={(event) =>
+                    form.setValue('planillaLuzObligatoria', event.target.value === 'true')
+                  }
+                >
+                  <option value="false">Opcional</option>
+                  <option value="true">Obligatoria</option>
+                </Select>
+              </Field>
+              <FormGrid>
+                <Field
+                  label="Texto de autorización a la Caja de Ahorro"
+                  required
+                  error={form.errors.textoAutorizacionCaja}
+                  hint="Se muestra junto al checkbox de autorización en la ficha de inscripción y en la ficha imprimible."
+                  className="sm:col-span-2"
+                >
+                  <Textarea
+                    rows={3}
+                    value={form.values.textoAutorizacionCaja}
+                    onChange={(event) => form.setValue('textoAutorizacionCaja', event.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Texto de términos y condiciones"
+                  required
+                  error={form.errors.textoTerminosCondiciones}
+                  hint="Se muestra junto al checkbox de aceptación de términos y condiciones."
+                  className="sm:col-span-2"
+                >
+                  <Textarea
+                    rows={2}
+                    value={form.values.textoTerminosCondiciones}
+                    onChange={(event) =>
+                      form.setValue('textoTerminosCondiciones', event.target.value)
+                    }
+                  />
+                </Field>
+              </FormGrid>
+            </div>
           </div>
 
           <div className="rounded-xl border border-[#dbe6e0] bg-[#f8fbf9] p-3 text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">

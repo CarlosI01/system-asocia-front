@@ -111,6 +111,23 @@ export function useUploadMemberDocument(memberId: string) {
  * Sube el PDF de la cédula (multipart/form-data) y refresca la ficha, el
  * listado y el selector de socio gestionado.
  */
+/**
+ * Sube la planilla de luz (PDF o imagen) y refresca la ficha del socio.
+ */
+export function useUploadPlanillaLuz() {
+  const client = useQueryClient()
+  const scope = useQueryScope()
+  return useMutation({
+    mutationFn: ({ memberId, file }: { memberId: string; file: File }) =>
+      membersApi.uploadPlanillaLuz(memberId, file),
+    onSuccess: (_response, variables) => {
+      void client.invalidateQueries({ queryKey: memberKeys.detail(scope, variables.memberId) })
+      void client.invalidateQueries({ queryKey: ['members', scope] })
+      void client.invalidateQueries({ queryKey: ['agro'] })
+    },
+  })
+}
+
 export function useUploadCedulaPdf() {
   const client = useQueryClient()
   const scope = useQueryScope()

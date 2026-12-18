@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, Download, Eye, FileText, HeartHandshake, KeyRound, Pencil, ShieldCheck, Upload, UserRound, Wallet } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, Download, Eye, FileText, HeartHandshake, KeyRound, Pencil, Printer, ShieldCheck, Upload, UserRound, Wallet } from 'lucide-react'
 import { Alert, Modal } from '@/components/ui'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -14,7 +14,10 @@ import {
   memberDocumentTypeLabels,
 } from '@/features/members/MemberDocumentDialog'
 import { MemberFormDialog } from '@/features/members/MemberFormDialog'
+import { MemberPlanillaLuzDialog } from '@/features/members/MemberPlanillaLuzDialog'
+import { MemberRegistrationSheet } from '@/features/members/MemberRegistrationSheet'
 import { MemberStatusDialog } from '@/features/members/MemberStatusDialog'
+import { useConfiguration } from '@/features/configuration/hooks'
 import { useMemberDetail, useMyMember, useResetMemberAccess } from '@/features/members/hooks'
 import { AdminAccountMovementDialog } from '@/features/savings/AdminAccountMovementDialog'
 import { useMemberSavings, useSavingsStatement } from '@/features/savings/hooks'
@@ -24,7 +27,12 @@ import {
   isVisibleAccountType,
 } from '@/lib/agroMappers'
 import { membersApi, type MemberDocument, type MemberInitialCredentials } from '@/features/members/api'
-import { formatFileSize, identityTypeLabel } from '@/features/members/schemas'
+import {
+  DEFAULT_AUTHORIZATION_TEXT,
+  DEFAULT_TERMS_TEXT,
+  formatFileSize,
+  identityTypeLabel,
+} from '@/features/members/schemas'
 import type { AccountMovementDirection, SavingsAccountType } from '@/features/savings/api'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { dateOnly, dateTime, initials, money, number, statusLabel } from '@/lib/format'
@@ -53,7 +61,9 @@ export default function MemberDetailPage() {
   } | null>(null)
   const [receiptId, setReceiptId] = useState<string | null>(null)
   const [documentOpen, setDocumentOpen] = useState(false)
+  const [planillaOpen, setPlanillaOpen] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
+  const configurationQuery = useConfiguration()
   const [documentError, setDocumentError] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const [resetCredentials, setResetCredentials] = useState<MemberInitialCredentials | null>(null)
@@ -164,6 +174,15 @@ export default function MemberDetailPage() {
                 <ArrowLeft size={15} /> Volver
               </Link>
             ) : null}
+            {data && !isSelf ? (
+              <Button
+                variant="secondary"
+                icon={<Printer size={15} />}
+                onClick={() => window.print()}
+              >
+                Imprimir / Descargar Ficha PDF
+              </Button>
+            ) : null}
             {canManage && data ? (
               <>
                 <Button variant="secondary" icon={<Pencil size={15} />} onClick={() => setEditOpen(true)}>
@@ -214,6 +233,25 @@ export default function MemberDetailPage() {
               </div>
             </div>
           </Card>
+
+          {!isSelf ? (
+            <MemberRegistrationSheet
+              data={data}
+              authorizationText={
+                configurationQuery.data?.textoAutorizacionCaja?.trim() ||
+                DEFAULT_AUTHORIZATION_TEXT
+              }
+              termsText={
+                configurationQuery.data?.textoTerminosCondiciones?.trim() || DEFAULT_TERMS_TEXT
+              }
+              isSelf={isSelf}
+              canManage={canManage}
+              onEditBeneficiary={() => setEditOpen(true)}
+              onViewCedulaPdf={() => void viewCedulaPdf()}
+              onDownloadCedulaPdf={() => void downloadCedulaPdf()}
+              onDownloadDocument={(document) => void downloadDocument(document)}
+            />
+          ) : null}
 
           <div className="grid gap-3">
             <AccountCard
@@ -267,17 +305,11 @@ export default function MemberDetailPage() {
                   Total {money(data.initialContribution.totalAmount)}
                 </span>
               </div>
-              <dl className="grid gap-2 border-t border-[#dbe6e0] px-4 py-3 text-[11.5px] sm:grid-cols-4">
+              <dl className="grid gap-2 border-t border-[#dbe6e0] px-4 py-3 text-[11.5px] sm:grid-cols-3">
                 <div>
                   <dt className="text-[var(--muted-foreground)]">Total Aportación Inicial</dt>
                   <dd className="mt-0.5 font-semibold text-[var(--foreground)] tabular-nums">
                     {money(data.initialContribution.totalAmount)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--muted-foreground)]">Seguro de Desgravamen</dt>
-                  <dd className="mt-0.5 font-semibold text-[var(--foreground)] tabular-nums">
-                    {money(data.initialContribution.insuranceAmount)}
                   </dd>
                 </div>
                 <div>
@@ -483,15 +515,80 @@ export default function MemberDetailPage() {
 
             <div className="border-b border-[var(--border)] px-4 py-4">
               <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+                Planilla de luz
+              </p>
+              <div className="rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--accent)] text-[var(--primary)]">
+                      <FileText size={18} />
+                    </span>
+                    <div className="min-w-0">
+                      {data.planillaLuz ? (
+                        <>
+                          <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                            {data.planillaLuz.fileName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                            {formatFileSize(data.planillaLuz.byteSize)}
+                            {data.planillaLuz.createdAt
+                              ? ` · Cargada el ${dateOnly(data.planillaLuz.createdAt)}`
+                              : ''}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-xs font-semibold text-[var(--foreground)]">
+                            Sin planilla de luz adjunta
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                            {canManage && !isSelf
+                              ? 'Sube la planilla de luz en PDF o imagen para completar el expediente.'
+                              : 'La administración aún no ha cargado este documento.'}
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {data.planillaLuz ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<Download size={13} />}
+                        onClick={() => void downloadDocument(data.planillaLuz!)}
+                      >
+                        Descargar
+                      </Button>
+                    ) : null}
+                    {canManage && !isSelf ? (
+                      <Button
+                        size="sm"
+                        icon={<Upload size={13} />}
+                        onClick={() => setPlanillaOpen(true)}
+                      >
+                        {data.planillaLuz ? 'Reemplazar planilla' : 'Subir planilla de luz'}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="border-b border-[var(--border)] px-4 py-4">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
                 Otros documentos del expediente
               </p>
               <div className="divide-y divide-[var(--border)]">
-                {data.documents.length === 0 ? (
+                {data.documents.filter((document) => document.documentType !== 'planilla_luz')
+                  .length === 0 ? (
                   <p className="py-5 text-center text-xs text-[var(--muted-foreground)]">
                     Sin otros documentos registrados en el expediente.
                   </p>
                 ) : (
-                  data.documents.map((document) => (
+                  data.documents
+                    .filter((document) => document.documentType !== 'planilla_luz')
+                    .map((document) => (
                     <div
                       key={document.id}
                       className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
@@ -644,6 +741,16 @@ export default function MemberDetailPage() {
           memberId={data.member.id}
           memberName={data.person.name}
           currentFileName={data.cedulaPdf?.fileName ?? null}
+        />
+      ) : null}
+
+      {planillaOpen && data ? (
+        <MemberPlanillaLuzDialog
+          open={planillaOpen}
+          onClose={() => setPlanillaOpen(false)}
+          memberId={data.member.id}
+          memberName={data.person.name}
+          currentFileName={data.planillaLuz?.fileName ?? null}
         />
       ) : null}
 

@@ -42,6 +42,17 @@ export const institutionalConfigurationSchema = configurationSchema.extend({
     .int('Usa un año de 4 dígitos.')
     .min(2000, 'Año inválido.')
     .max(2100, 'Año inválido.'),
+  planillaLuzObligatoria: z.boolean(),
+  textoAutorizacionCaja: z
+    .string()
+    .trim()
+    .min(10, 'El texto de autorización debe tener al menos 10 caracteres.')
+    .max(2000, 'Máximo 2000 caracteres.'),
+  textoTerminosCondiciones: z
+    .string()
+    .trim()
+    .min(10, 'El texto de términos y condiciones debe tener al menos 10 caracteres.')
+    .max(2000, 'Máximo 2000 caracteres.'),
 })
 
 export type InstitutionalConfigurationForm = z.infer<typeof institutionalConfigurationSchema>

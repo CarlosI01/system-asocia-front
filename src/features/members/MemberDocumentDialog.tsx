@@ -11,6 +11,7 @@ import { getErrorMessage } from '@/lib/forms'
 
 export const memberDocumentTypeLabels: Record<string, string> = {
   cedula: 'Cédula de identidad',
+  planilla_luz: 'Planilla de luz',
   solicitud_ingreso: 'Solicitud de ingreso',
   contrato: 'Contrato',
   certificado_aporte: 'Certificado de aportación',
