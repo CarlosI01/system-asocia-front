@@ -111,6 +111,10 @@ export type StatementResponse = {
     periodDebits: string
     closingBalance: string
     movements: number
+    /** Cantidad de aportaciones/depósitos registrados en el rango. */
+    depositsCount: number
+    /** Suma de las aportaciones/depósitos registrados en el rango. */
+    depositsTotal: string
     from: string | null
     to: string | null
   }

@@ -2899,6 +2899,28 @@
   [data-print-sheet='member-ficha'] .firma-block {
     break-inside: avoid;
   }
+  /* La sección 6 con historial puede extenderse a más de una página A4. */
+  [data-print-sheet='member-ficha'] .ficha-section.savings-history-section {
+    break-inside: auto;
+  }
+  [data-print-sheet='member-ficha'] .savings-history-section .overflow-x-auto {
+    overflow: visible !important;
+  }
+  [data-print-sheet='member-ficha'] .savings-history-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9px !important;
+  }
+  [data-print-sheet='member-ficha'] .savings-history-table thead {
+    display: table-header-group;
+  }
+  [data-print-sheet='member-ficha'] .savings-history-table tr {
+    break-inside: avoid;
+  }
+  [data-print-sheet='member-ficha'] .savings-history-table th,
+  [data-print-sheet='member-ficha'] .savings-history-table td {
+    padding: 3px 5px !important;
+  }
   /* La ficha se muestra dentro de un modal: se neutralizan los contenedores
      del diálogo para que la impresión A4 salga limpia y sin recortes. */
   body:has([data-print-sheet='member-ficha']) [data-print-modal='true'] {

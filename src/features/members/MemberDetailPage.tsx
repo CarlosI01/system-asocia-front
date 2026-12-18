@@ -45,7 +45,7 @@ export default function MemberDetailPage() {
   const statement = useSavingsStatement(data?.member.id ?? null, {
     accountType: ACTIVE_ACCOUNT_TYPE,
     page: 1,
-    limit: 12,
+    limit: 100,
   })
   const canManage = useAuthStore((state) => state.can('members.manage'))
   const canCollect = useAuthStore((state) => state.can('savings.collect'))
@@ -424,6 +424,8 @@ export default function MemberDetailPage() {
             onUploadCedulaPdf={canManage ? () => setDocumentOpen(true) : undefined}
             onUploadPlanillaLuz={canManage ? () => setPlanillaOpen(true) : undefined}
             onDownloadDocument={(document) => void downloadDocument(document)}
+            savingsStatement={statement.data}
+            savingsStatementLoading={statement.isPending}
           />
 
           <div className="no-print mt-5 space-y-4">

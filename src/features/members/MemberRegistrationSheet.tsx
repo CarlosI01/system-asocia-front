@@ -5,8 +5,9 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { memberDocumentTypeLabels } from '@/features/members/MemberDocumentDialog'
 import type { MemberDetail, MemberDocument } from '@/features/members/api'
+import type { StatementItem, StatementResponse } from '@/features/savings/api'
 import { formatFileSize, identityTypeLabel } from '@/features/members/schemas'
-import { dateOnly, dateTime, statusLabel } from '@/lib/format'
+import { dateOnly, dateTime, money, number, statusLabel } from '@/lib/format'
 
 function FichaField({ label, value }: { label: string; value: ReactNode }) {
   return (
@@ -26,14 +27,18 @@ function FichaSection({
   title,
   children,
   action,
+  className,
 }: {
   number: string
   title: string
   children: ReactNode
   action?: ReactNode
+  className?: string
 }) {
   return (
-    <section className="ficha-section break-inside-avoid border-t border-[var(--border)] pt-4">
+    <section
+      className={`ficha-section break-inside-avoid border-t border-[var(--border)] pt-4${className ? ` ${className}` : ''}`}
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[12px] font-bold uppercase tracking-wide text-[var(--primary)]">
           {number}. {title}
@@ -43,6 +48,65 @@ function FichaSection({
       {children}
     </section>
   )
+}
+
+function isSavingsDeposit(item: StatementItem): boolean {
+  const signed = Number(item.signedAmount) || 0
+  if (signed <= 0) return false
+  const type = item.movementType.toLowerCase()
+  if (
+    type.includes('profit') ||
+    type.includes('interest') ||
+    type.includes('rendimiento') ||
+    type.includes('yield')
+  ) {
+    return false
+  }
+  return true
+}
+
+function savingsConcept(item: StatementItem): string {
+  const note = item.note?.trim()
+  if (note) return note
+  const description = item.journalEntry?.description?.trim()
+  if (description) return description
+  const type = item.movementType.toLowerCase()
+  if (type.includes('profit') || type.includes('interest') || type.includes('rendimiento')) {
+    return 'Rendimiento acreditado'
+  }
+  if (type.includes('reversal')) return 'Reverso de aportación'
+  if (type.includes('withdraw') || type.includes('debit')) return 'Retiro del Fondo de la Caja'
+  if (type.includes('contrib')) return 'Aportación al Fondo de la Caja'
+  if (type.includes('deposit')) return 'Depósito en el Fondo de la Caja'
+  return statusLabel(item.movementType)
+}
+
+function savingsStatusLabel(item: StatementItem): string {
+  const raw = (item.journalEntry?.status || item.receipt?.status || '').toLowerCase()
+  if (!raw) return 'Registrado'
+  if (raw === 'posted' || raw === 'confirmed' || raw === 'active' || raw === 'paid') {
+    return 'Registrado'
+  }
+  if (raw === 'reversed' || raw === 'reversal') return 'Reversado'
+  if (raw.includes('pending')) return 'Pendiente'
+  if (raw === 'rejected') return 'Rechazado'
+  if (raw === 'draft') return 'Borrador'
+  return statusLabel(raw)
+}
+
+function savingsPeriodLabel(item: StatementItem): string {
+  const value = item.valueDate || item.recognizedAt
+  if (!value) return '—'
+  const match = /^(\d{4})-(\d{2})/.exec(value)
+  if (match) {
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 15))
+    return new Intl.DateTimeFormat('es-EC', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(date)
+  }
+  return dateOnly(value)
 }
 
 function DocumentRow({
@@ -129,6 +193,8 @@ export function MemberRegistrationSheet({
   onUploadCedulaPdf,
   onUploadPlanillaLuz,
   onDownloadDocument,
+  savingsStatement,
+  savingsStatementLoading = false,
 }: {
   data: MemberDetail
   authorizationText: string
@@ -141,6 +207,8 @@ export function MemberRegistrationSheet({
   onUploadCedulaPdf?: () => void
   onUploadPlanillaLuz?: () => void
   onDownloadDocument: (document: MemberDocument) => void
+  savingsStatement?: StatementResponse
+  savingsStatementLoading?: boolean
 }) {
   const phone =
     data.contacts.find((contact) => contact.kind === 'phone' || contact.kind === 'mobile')
@@ -162,6 +230,15 @@ export function MemberRegistrationSheet({
   const rep = data.member.representedBy
   const statusIsActive = data.member.authorizationAccepted
   const termsAccepted = data.member.termsAccepted
+  const savingsHistory = savingsStatement?.data ?? []
+  const computedDeposits = savingsHistory.filter(isSavingsDeposit)
+  const computedDepositsTotal = computedDeposits.reduce(
+    (sum, item) => sum + (Number(item.signedAmount) || 0),
+    0,
+  )
+  const savingsCount = savingsStatement?.summary.depositsCount ?? computedDeposits.length
+  const savingsTotal =
+    savingsStatement?.summary.depositsTotal ?? computedDepositsTotal.toFixed(2)
 
   return (
     <section
@@ -445,6 +522,89 @@ export function MemberRegistrationSheet({
                   : 'Pendiente de registro'}
               </b>
             </p>
+          </div>
+        </FichaSection>
+
+        <FichaSection
+          number="6"
+          title="Historial de ahorros en el Fondo de la Caja"
+          className="savings-history-section"
+        >
+          <div className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] px-3 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  Veces que ha ahorrado
+                </p>
+                <p className="mt-1 text-[15px] font-semibold tabular-nums text-[var(--foreground)]">
+                  {savingsStatementLoading && !savingsStatement ? '…' : number(savingsCount)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+                  Aportaciones y depósitos registrados
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#cfe4d5] bg-[#f8fbf9] px-3 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#4f7766]">
+                  Total acumulado ahorrado (USD)
+                </p>
+                <p className="mt-1 text-[15px] font-semibold tabular-nums text-[#1b6b4a]">
+                  {savingsStatementLoading && !savingsStatement ? '…' : money(savingsTotal)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+                  Suma de aportaciones y depósitos
+                </p>
+              </div>
+            </div>
+
+            {savingsStatementLoading && !savingsStatement ? (
+              <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-3 text-[11.5px] text-[var(--muted-foreground)]">
+                Cargando historial de ahorros…
+              </p>
+            ) : savingsHistory.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-3 text-[11.5px] text-[var(--muted-foreground)]">
+                Sin registros de ahorro todavía
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
+                <table className="savings-history-table w-full border-collapse text-left text-[10.5px]">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] bg-[#fafbfa] text-[9.5px] uppercase tracking-wide text-[var(--muted-foreground)]">
+                      <th className="px-2.5 py-2 font-semibold">Fecha</th>
+                      <th className="px-2.5 py-2 font-semibold">Periodo / Mes</th>
+                      <th className="px-2.5 py-2 font-semibold">Concepto</th>
+                      <th className="px-2.5 py-2 text-right font-semibold">Monto (USD)</th>
+                      <th className="px-2.5 py-2 font-semibold">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {savingsHistory.map((item) => {
+                      const signed = Number(item.signedAmount) || 0
+                      return (
+                        <tr key={item.id} className="border-b border-[var(--border)] last:border-b-0">
+                          <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums">
+                            {dateOnly(item.valueDate || item.recognizedAt)}
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5 capitalize">
+                            {savingsPeriodLabel(item)}
+                          </td>
+                          <td className="px-2.5 py-1.5">{savingsConcept(item)}</td>
+                          <td
+                            className={`whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums ${
+                              signed >= 0 ? 'text-[#1b6b4a]' : 'text-[var(--destructive)]'
+                            }`}
+                          >
+                            {money(item.signedAmount)}
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5">
+                            {savingsStatusLabel(item)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </FichaSection>
 
