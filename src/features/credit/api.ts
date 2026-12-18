@@ -16,7 +16,8 @@ export type CreditPolicySnapshot = {
   maxMissedContributionPeriods: number
   maxActiveLoans: number
   minAmount: string
-  maxAmount: string
+  maxAmount: string | null
+  modalidadPago: string
   minTermMonths: number
   maxTermMonths: number
   interestRatePercent: string
@@ -87,7 +88,7 @@ export type EligibilityResult = {
     periods: number
   }
   limits: {
-    policyMaximum: string
+    policyMaximum: string | null
     bySavings: string | null
     byCapacity: string | null
     byHistory: string | null
@@ -112,6 +113,7 @@ export type CreditApplication = {
   monthlyExpenses: string | null
   monthlyDebts: string | null
   status: string
+  modalidadPago: string
   recommendedAmount: string | null
   eligibleMaximumSnapshot: string | null
   version: number
@@ -160,19 +162,117 @@ export type CreditApplicationDetail = CreditApplication & {
     reason: string
     recommendedAt: string
   }>
+  memberPhone: string | null
   decisions: Array<{
     id: string
     decision: string
-    stage?: string
+    stage: string
+    actorRole: string | null
+    actorName: string | null
     amountApproved: string | null
     reason: string
     decidedAt: string
   }>
-  events: Array<{ id: string; fromStatus: string | null; toStatus: string; action: string; note: string | null; occurredAt: string }>
+  events: Array<{
+    id: string
+    fromStatus: string | null
+    toStatus: string
+    action: string
+    actorRole: string | null
+    actorName: string | null
+    note: string | null
+    occurredAt: string
+  }>
   documentRequests: Array<{ id: string; documentType: string; note: string | null; status: string; requestedAt: string; fulfilledAt: string | null }>
   documents: CreditApplicationDocument[]
   checklist: CreditChecklistItem[]
   checklistComplete: boolean
+  loan: CreditApplicationLoan | null
+}
+
+export type CreditApplicationLoan = {
+  id: string
+  loanNumber: string
+  status: string
+  modalidadPago: string
+  disbursedOn: string | null
+  maturityOn: string | null
+  amortizationMethod: string
+  principalOriginal: string
+  principalOutstanding: string
+  interestOutstanding: string
+  totalOutstanding: string
+}
+
+export type CreditDecision = {
+  id: string
+  applicationId?: string
+  decision: string
+  stage: string
+  actorRole: string | null
+  actorName: string | null
+  amountApproved: string | null
+  reason: string
+  decidedAt: string | null
+}
+
+export type CreditLoanSummary = {
+  id: string
+  loanNumber: string
+  status: string
+  modalidadPago?: string
+  disbursedOn: string | null
+  maturityOn: string | null
+  principalOriginal: string
+  principalOutstanding: string
+  interestOutstanding: string
+  totalOutstanding: string
+  paidPrincipal?: string
+  paidInterest?: string
+  installments?: number
+  paidInstallments?: number
+  overdueInstallments?: number
+}
+
+export type CreditAdminApplication = CreditApplication & {
+  memberPhone?: string | null
+  committeeDecision?: CreditDecision | null
+  decisions?: CreditDecision[]
+  loan?: CreditLoanSummary | null
+}
+
+export type CreditAdminApplicationDetail = CreditApplicationDetail & {
+  loan?: (CreditApplicationLoan & { paidPrincipal?: string; paidInterest?: string }) | null
+}
+
+export type CreditWindowMember = { id: string; memberCode: string; name: string; status: string }
+
+export type CommitteeApplicationsResponse = {
+  pendientes: CreditAdminApplication[]
+  historial: CreditAdminApplication[]
+}
+
+export type ManagementApplicationsResponse = {
+  enRevision: CreditAdminApplication[]
+  aprobadas: CreditAdminApplication[]
+  desembolsadas: CreditAdminApplication[]
+}
+
+export type CreditWindowChecklistDocument = {
+  documentType: CreditChecklistType
+  fileName: string
+  contentType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp'
+  contentBase64: string
+}
+
+export type ReceiveCreditWindowApplicationInput = {
+  memberId: string
+  productId: string
+  amount: string
+  termMonths: number
+  modalidadPago: 'CAPITAL_MAS_INTERES' | 'SOLO_INTERES'
+  purpose: string
+  checklist: CreditWindowChecklistDocument[]
 }
 
 export type PaymentExtensionRequest = {
@@ -212,6 +312,7 @@ export type CreditLoan = {
   paymentFrequencyMonths: number
   termMonths: number
   status: string
+  modalidadPago: string
   disbursedOn: string | null
   createdAt: string
 }
@@ -269,7 +370,18 @@ export type LoanDetail = CreditLoan & {
     totalInterest: string
     paidInterest: string
     paidPrincipal: string
+    totalPayable: string
   }
+  disbursement: {
+    id: string
+    reference: string | null
+    method: string
+    amount: string
+    destinationMasked: string | null
+    status: string
+    executedAt: string | null
+    entryNumber: string | null
+  } | null
   installments: LoanInstallment[]
   accruals: LoanAccrual[]
   receipts: Array<{
@@ -291,6 +403,37 @@ export type CreditListResponse<T> = { data: T[]; meta: PaginationMeta; traceId?:
 export const creditApi = {
   policies(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CreditPolicy[]>>('/credit/policies', { signal })
+  },
+  // --------- Flujo administrativo: Ventanilla → Comité → Gerencia ---------
+  windowMembers(signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<CreditWindowMember[]>>('/credit/window/members', { signal })
+  },
+  windowApplications(params: { page: number; limit: number; status?: string }, signal?: AbortSignal) {
+    return apiClient.get<CreditListResponse<CreditAdminApplication>>('/credit/window/applications', {
+      query: params,
+      signal,
+    })
+  },
+  receiveWindowApplication(input: ReceiveCreditWindowApplicationInput) {
+    return apiClient.post<ApiEnvelope<CreditAdminApplicationDetail>>('/credit/window/applications', input)
+  },
+  committeeApplications(signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<CommitteeApplicationsResponse>>('/credit/committee/applications', { signal })
+  },
+  committeeReview(applicationId: string, input: Record<string, unknown>) {
+    return apiClient.post<ApiEnvelope<CreditAdminApplicationDetail>>(
+      `/credit/applications/${applicationId}/committee-review`,
+      input,
+    )
+  },
+  managementApplications(signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<ManagementApplicationsResponse>>('/credit/management/applications', { signal })
+  },
+  managementReview(applicationId: string, input: Record<string, unknown>) {
+    return apiClient.post<ApiEnvelope<CreditAdminApplicationDetail>>(
+      `/credit/applications/${applicationId}/management-review`,
+      input,
+    )
   },
   settings(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CreditSettings>>('/credit/settings', { signal })

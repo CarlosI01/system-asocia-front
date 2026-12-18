@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { creditApi } from '@/features/credit/api'
+import { creditApi, type ReceiveCreditWindowApplicationInput } from '@/features/credit/api'
 import { useQueryScope } from '@/lib/queryScope'
 import { newIdempotencyKey } from '@/lib/idempotency'
 
@@ -15,6 +15,71 @@ export const creditKeys = {
   accruals: (scope: string, id: string) => [...creditKeys.all(scope), 'accruals', id] as const,
   receipts: (scope: string, id: string) => [...creditKeys.all(scope), 'receipts', id] as const,
   extensions: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'extensions', params] as const,
+  windowMembers: (scope: string) => [...creditKeys.all(scope), 'window-members'] as const,
+  windowApplications: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'window-applications', params] as const,
+  committeeApplications: (scope: string) => [...creditKeys.all(scope), 'committee-applications'] as const,
+  managementApplications: (scope: string) => [...creditKeys.all(scope), 'management-applications'] as const,
+}
+
+export function useCreditWindowMembers() {
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: creditKeys.windowMembers(scope),
+    queryFn: ({ signal }) => creditApi.windowMembers(signal),
+    select: (response) => response.data,
+  })
+}
+
+export function useCreditWindowApplications(params: { page: number; limit: number; status?: string }) {
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: creditKeys.windowApplications(scope, params),
+    queryFn: ({ signal }) => creditApi.windowApplications(params, signal),
+  })
+}
+
+export function useCommitteeApplications() {
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: creditKeys.committeeApplications(scope),
+    queryFn: ({ signal }) => creditApi.committeeApplications(signal),
+    select: (response) => response.data,
+  })
+}
+
+export function useManagementApplications() {
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: creditKeys.managementApplications(scope),
+    queryFn: ({ signal }) => creditApi.managementApplications(signal),
+    select: (response) => response.data,
+  })
+}
+
+export function useReceiveCreditWindowApplication() {
+  const invalidate = useInvalidateCredit()
+  return useMutation({
+    mutationFn: (input: ReceiveCreditWindowApplicationInput) => creditApi.receiveWindowApplication(input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCommitteeReview() {
+  const invalidate = useInvalidateCredit()
+  return useMutation({
+    mutationFn: ({ applicationId, input }: { applicationId: string; input: Record<string, unknown> }) =>
+      creditApi.committeeReview(applicationId, input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useManagementReview() {
+  const invalidate = useInvalidateCredit()
+  return useMutation({
+    mutationFn: ({ applicationId, input }: { applicationId: string; input: Record<string, unknown> }) =>
+      creditApi.managementReview(applicationId, input),
+    onSuccess: invalidate,
+  })
 }
 
 export function useCreditPolicies() {

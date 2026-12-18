@@ -353,3 +353,28 @@ export function formatAgendaItems(value: unknown): string[] {
     })
     .filter(Boolean)
 }
+
+export type CreditApprovedWhatsAppInput = {
+  memberName: string
+  productName: string
+  amount: string | number
+  termMonths: number
+  modality: string
+}
+
+export function creditModalityLabel(modality: string): string {
+  if (modality === 'SOLO_INTERES') return 'Solo interés'
+  if (modality === 'CAPITAL_MAS_INTERES') return 'Capital + interés'
+  return modality
+}
+
+/**
+ * Plantilla de WhatsApp para avisar al socio que Gerencia aprobó su crédito
+ * (o que ya fue desembolsado). Se envía por deep-link gratuito `wa.me`.
+ */
+export function buildCreditApprovedWhatsAppMessage(input: CreditApprovedWhatsAppInput): string {
+  const numeric = Number(input.amount)
+  const amountText = Number.isFinite(numeric) ? `$${numeric.toFixed(2)}` : String(input.amount)
+
+  return `Hola ${input.memberName}, la Caja de Ahorro Innovación del Agro te informa que tu solicitud de ${input.productName} por ${amountText} a ${input.termMonths} meses (${creditModalityLabel(input.modality)}) ha sido APROBADA por Gerencia. Por favor acércate a retirar tu desembolso.`
+}

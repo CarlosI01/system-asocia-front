@@ -17,6 +17,7 @@ const SettingsPage = lazy(() => import('@/pages/agro/SettingsPage'))
 const MembersPage = lazy(() => import('@/features/members/MembersPage'))
 const MemberDetailPage = lazy(() => import('@/features/members/MemberDetailPage'))
 const SecretariatPage = lazy(() => import('@/features/secretariat/SecretariatPage'))
+const CreditAdminPage = lazy(() => import('@/features/credit/CreditAdminPage'))
 
 function BrandLoader({ fullScreen = false }: { fullScreen?: boolean }) {
   return (
@@ -92,6 +93,16 @@ export default function App() {
                   'la secretaría',
                   <div className="admin-legacy">
                     <SecretariatPage />
+                  </div>,
+                )}
+              />
+              {/* Panel Administrativo · Módulo de Créditos: Ventanilla → Comité → Gerencia/Desembolso + Catálogo */}
+              <Route
+                path="creditos"
+                element={section(
+                  'el módulo de créditos',
+                  <div className="admin-legacy">
+                    <CreditAdminPage />
                   </div>,
                 )}
               />

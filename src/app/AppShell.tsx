@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ClipboardList,
   FileText,
+  HandCoins,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -42,6 +43,14 @@ const SECRETARIAT_NAV_PERMISSIONS = [
   'fines.approve',
   'fines.collect',
   'fines.read',
+] as const
+
+const CREDIT_ADMIN_NAV_PERMISSIONS = [
+  'loans.window',
+  'loans.committee_approve',
+  'loans.presidency_approve',
+  'loans.disburse',
+  'loans.policy',
 ] as const
 
 const ROLE_LABELS: Record<string, string> = {
@@ -88,6 +97,7 @@ function resolvePageTitle(pathname: string): string {
   if (pathname.startsWith('/depositos')) return 'Depósitos / Ahorros'
   if (pathname.startsWith('/prestamos')) return 'Préstamos / Crédito'
   if (pathname.startsWith('/secretaria')) return 'Secretaría'
+  if (pathname.startsWith('/creditos')) return 'Créditos'
   if (pathname.startsWith('/reportes')) return 'Reportes'
   if (pathname.startsWith('/configuracion')) return 'Configuración'
   return 'Inicio'
@@ -135,12 +145,14 @@ function ShellLayout() {
   const user = useAuthStore((state) => state.user)
   const roles = useAuthStore((state) => state.roles)
   const canViewMembers = useAuthStore((state) => state.canAny(['members.manage', 'members.read']))
+  const canViewCreditAdmin = useAuthStore((state) => state.canAny(CREDIT_ADMIN_NAV_PERMISSIONS))
   const canViewSecretariat = useAuthStore((state) => state.canAny(SECRETARIAT_NAV_PERMISSIONS))
   const member = useMember()
 
   const navItems = useMemo<NavItem[]>(() => {
     const items: NavItem[] = [{ to: '/', label: 'Inicio', icon: LayoutDashboard, end: true }]
     if (canViewMembers) items.push({ to: '/members', label: 'Socios', icon: Users })
+    if (canViewCreditAdmin) items.push({ to: '/creditos', label: 'Créditos', icon: HandCoins })
     items.push(
       { to: '/cuentas', label: 'Mis Cuentas', icon: Wallet },
       { to: '/depositos', label: 'Depósitos / Ahorros', icon: PiggyBank },
@@ -154,7 +166,7 @@ function ShellLayout() {
       { to: '/configuracion', label: 'Configuración', icon: Settings },
     )
     return items
-  }, [canViewMembers, canViewSecretariat])
+  }, [canViewMembers, canViewCreditAdmin, canViewSecretariat])
 
   const markReadMutation = useMutation({
     mutationFn: (notificationId: string) => apiClient.patch(`/notifications/${notificationId}/read`),
@@ -246,22 +258,22 @@ function ShellLayout() {
               <span className="sidebar-member-tag">Gestión</span>
             </div>
             <div className="sidebar-member-select">
-              <select
-                aria-label="Seleccionar socio gestionado"
-                value={member.memberId ?? ''}
-                onChange={(event) => member.setMemberId(event.target.value)}
-                disabled={member.memberOptionsLoading || member.memberOptions.length === 0}
-              >
-                {member.memberOptions.length === 0 ? (
-                  <option value="">{member.memberOptionsLoading ? 'Cargando socios…' : 'Sin socios disponibles'}</option>
-                ) : (
-                  member.memberOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.memberCode} · {option.name}
-                    </option>
-                  ))
-                )}
-              </select>
+              {/*<select*/}
+              {/*  aria-label="Seleccionar socio gestionado"*/}
+              {/*  value={member.memberId ?? ''}*/}
+              {/*  onChange={(event) => member.setMemberId(event.target.value)}*/}
+              {/*  disabled={member.memberOptionsLoading || member.memberOptions.length === 0}*/}
+              {/*>*/}
+              {/*  {member.memberOptions.length === 0 ? (*/}
+              {/*    <option value="">{member.memberOptionsLoading ? 'Cargando socios…' : 'Sin socios disponibles'}</option>*/}
+              {/*  ) : (*/}
+              {/*    member.memberOptions.map((option) => (*/}
+              {/*      <option key={option.id} value={option.id}>*/}
+              {/*        {option.memberCode} · {option.name}*/}
+              {/*      </option>*/}
+              {/*    ))*/}
+              {/*  )}*/}
+              {/*</select>*/}
             </div>
             {member.memberName ? (
               <div className="sidebar-member-current">
@@ -294,16 +306,16 @@ function ShellLayout() {
 
         <div className="sidebar-spacer" />
 
-        <div className="sidebar-connection">
-          <span className="sidebar-connection-icon" aria-hidden="true">
-            <TrendingUp size={16} />
-          </span>
-          <div>
-            <b>Datos en línea</b>
-            <small>Saldos y movimientos reales</small>
-          </div>
-          <i className="sidebar-connection-dot" aria-hidden="true" />
-        </div>
+        {/*<div className="sidebar-connection">*/}
+        {/*  <span className="sidebar-connection-icon" aria-hidden="true">*/}
+        {/*    <TrendingUp size={16} />*/}
+        {/*  </span>*/}
+        {/*  <div>*/}
+        {/*    <b>Datos en línea</b>*/}
+        {/*    <small>Saldos y movimientos reales</small>*/}
+        {/*  </div>*/}
+        {/*  <i className="sidebar-connection-dot" aria-hidden="true" />*/}
+        {/*</div>*/}
 
         <div className="sidebar-profile">
           <span className="avatar avatar-green">{initials(user?.name ?? '')}</span>

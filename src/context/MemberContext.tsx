@@ -34,6 +34,19 @@ import {
 } from '@/features/credit/api'
 import { configurationApi, type SystemConfiguration } from '@/features/configuration/api'
 
+/**
+ * Roles de gestión de créditos (Ventanilla, Comité, Gerencia/Desembolso,
+ * Catálogo) que no administran socios y no deben quedar bloqueados por el
+ * contexto del socio gestionado del portal.
+ */
+const CREDIT_ADMIN_PERMISSIONS = [
+  'loans.window',
+  'loans.committee_approve',
+  'loans.presidency_approve',
+  'loans.disburse',
+  'loans.policy',
+] as const
+
 /* ------------------------------------------------------------------ */
 /* Tipos auxiliares                                                    */
 /* ------------------------------------------------------------------ */
@@ -230,6 +243,9 @@ export function MemberProvider({ children }: { children: ReactNode }) {
   const canRequestLoan = canAny(['loans.apply', 'members.manage', 'loans.evaluate']) || roles.includes('admin')
   const canEditProfile = can('members.manage')
   const canViewMembers = canAny(['members.read', 'members.manage'])
+  // Los perfiles exclusivos de crédito no cargan el contexto de un socio
+  // gestionado; se validan aquí para documentar que el portal no es su ruta.
+  const canAccessCreditAdmin = canAny(CREDIT_ADMIN_PERMISSIONS)
   // El rol admin es comodín en `can()`, por eso verificamos explícitamente el
   // rol de socio: administración y tesorería gestionan un socio seleccionado.
   const hasOwnMember = roles.includes('member') && can('member.own')
@@ -537,13 +553,16 @@ export function MemberProvider({ children }: { children: ReactNode }) {
   const loanLoading = Boolean(memberId) && canViewLoans && (loansQuery.isPending || Boolean(mainLoanId && loanDetailQuery.isPending))
   const contextLoading = Boolean(user) && (ownLoading || staffOptionsLoading || waitingStaffSelection || savingsLoading || statementLoading || loanLoading)
 
+  const needsMemberContext = hasOwnMember || isStaff || (!canAccessCreditAdmin && !hasOwnMember && !isStaff && roles.length > 0)
   const firstError =
     ownQuery.error ??
     staffMembersQuery.error ??
     savingsQuery.error ??
     statementQuery.error ??
     (loansQuery.error && !loansQuery.data ? loansQuery.error : null) ??
-    (!contextLoading && !memberId ? new Error('No hay un socio disponible para mostrar.') : null)
+    (!contextLoading && needsMemberContext && !memberId
+      ? new Error('No hay un socio disponible para mostrar.')
+      : null)
   const contextError = firstError ? getErrorMessage(firstError) : null
 
   const refetchContext = useCallback(() => {
