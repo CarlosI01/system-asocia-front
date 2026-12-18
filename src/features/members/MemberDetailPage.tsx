@@ -345,17 +345,11 @@ export default function MemberDetailPage() {
                   Total {money(data.initialContribution.totalAmount)}
                 </span>
               </div>
-              <dl className="grid gap-2 border-t border-[#dbe6e0] px-4 py-3 text-[11.5px] sm:grid-cols-3">
+              <dl className="grid gap-2 border-t border-[#dbe6e0] px-4 py-3 text-[11.5px] sm:grid-cols-2">
                 <div>
                   <dt className="text-[var(--muted-foreground)]">Total Aportación Inicial</dt>
                   <dd className="mt-0.5 font-semibold text-[var(--foreground)] tabular-nums">
                     {money(data.initialContribution.totalAmount)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--muted-foreground)]">Saldo neto a Aportación</dt>
-                  <dd className="mt-0.5 font-semibold text-[#2b6038] tabular-nums">
-                    {money(data.initialContribution.netAmount)}
                   </dd>
                 </div>
                 <div>

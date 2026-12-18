@@ -1000,21 +1000,13 @@ export function MemberFormDialog({
                   </div>
                 ) : initialContribution ? (
                   <>
-                    <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    <div className="mt-3">
                       <Field label="Total Aportación Inicial">
                         <Input
                           readOnly
                           value={money(initialContribution.totalAmount)}
                           className="cursor-not-allowed bg-white/70 font-semibold"
                           aria-label="Total Aportación Inicial (valor fijo)"
-                        />
-                      </Field>
-                      <Field label="Saldo neto a Aportación">
-                        <Input
-                          readOnly
-                          value={money(initialContribution.netAmount)}
-                          className="cursor-not-allowed bg-white/70 font-semibold"
-                          aria-label="Saldo neto a Aportación del socio (valor fijo)"
                         />
                       </Field>
                     </div>
