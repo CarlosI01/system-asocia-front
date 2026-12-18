@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, Download, Eye, FileText, HeartHandshake, KeyRound, Pencil, Printer, ShieldCheck, Upload, UserRound, Wallet } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, Download, Eye, FileText, KeyRound, Pencil, Printer, ShieldCheck, Upload, UserRound, Wallet } from 'lucide-react'
 import { Alert, Modal } from '@/components/ui'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -132,13 +132,9 @@ export default function MemberDetailPage() {
     data?.financial.savings.balances.ordinarySavings ??
     '0.00'
   const ordinaryAvailable = savings.data?.balances.available.ordinarySavings ?? '0.00'
-  const ordinaryBlocked = savings.data
-    ? Math.max(
-        0,
-        Number(savings.data.balances.ordinarySavings) -
-          Number(savings.data.balances.available.ordinarySavings),
-      ).toFixed(2)
-    : undefined
+  // El interés pendiente solo tiene sentido si el socio mantiene un crédito
+  // aprobado, desembolsado o activo (incluye créditos en mora).
+  const hasApprovedOrActiveLoan = (data?.financial.loans.activeOrApproved ?? 0) > 0
 
   const receiptItems = (statement.data?.data ?? [])
     .filter((item) => isVisibleAccountType(item.accountType) && item.receipt)
@@ -259,7 +255,6 @@ export default function MemberDetailPage() {
               description="Ahorro principal del socio. El retiro se habilita en el cierre anual."
               balance={ordinaryBalance}
               available={ordinaryAvailable}
-              blocked={ordinaryBlocked}
               icon={<Wallet size={17} />}
               tone="blue"
               canDeposit={canCollect}
@@ -269,10 +264,9 @@ export default function MemberDetailPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <StatCard label="Total disponible" value={money(ordinaryAvailable)} icon={<Wallet size={15} />} tone="green" hint={`Saldo ${money(ordinaryBalance)}`} />
             <StatCard label="Cartera pendiente" value={money(data.financial.loans.totalOutstanding)} icon={<CreditCard size={15} />} tone="amber" hint={`${number(data.financial.loans.active)} créditos activos`} />
-            <StatCard label="Coberturas" value={number(data.financial.insurance.activeCoverages)} icon={<HeartHandshake size={15} />} tone="blue" hint={`${number(data.financial.insurance.totalCoverages)} pólizas`} />
             <StatCard label="Estado" value={statusLabel(data.member.status)} icon={<BadgeCheck size={15} />} tone="violet" hint={`Desde ${dateOnly(data.member.statusSince)}`} />
           </div>
 
@@ -394,10 +388,12 @@ export default function MemberDetailPage() {
                   <p className="text-[var(--muted-foreground)]">Capital pendiente</p>
                   <p className="mt-1 font-semibold">{money(data.financial.loans.principalOutstanding)}</p>
                 </div>
-                <div className="rounded-lg bg-[var(--muted)] p-3">
-                  <p className="text-[var(--muted-foreground)]">Interés pendiente</p>
-                  <p className="mt-1 font-semibold">{money(data.financial.loans.interestOutstanding)}</p>
-                </div>
+                {hasApprovedOrActiveLoan ? (
+                  <div className="rounded-lg bg-[var(--muted)] p-3">
+                    <p className="text-[var(--muted-foreground)]">Interés pendiente</p>
+                    <p className="mt-1 font-semibold">{money(data.financial.loans.interestOutstanding)}</p>
+                  </div>
+                ) : null}
               </div>
               <div className="border-t border-[var(--border)] px-4 py-3">
                 <Link to={`/savings?memberId=${data.member.id}`} className="text-xs font-semibold text-[var(--primary)]">
@@ -783,7 +779,6 @@ function AccountCard({
   description,
   balance,
   available,
-  blocked,
   capital,
   profits,
   icon,
@@ -797,7 +792,6 @@ function AccountCard({
   description: string
   balance?: string
   available?: string
-  blocked?: string
   /** Solo para el Ahorro Anual: capital neto aportado. */
   capital?: string
   /** Solo para el Ahorro Anual: rendimientos acreditados. */
@@ -838,27 +832,17 @@ function AccountCard({
               <p className="text-[10.5px] text-[#4f7766]">Rendimientos acreditados</p>
               <p className="mt-1 text-[12.5px] font-semibold text-[#1b6b4a] tabular-nums">{money(profits)}</p>
             </div>
-            <div className="rounded-lg border border-[#f0d2d1] bg-[var(--danger-soft)] p-2.5">
-              <p className="text-[10.5px] text-[#8f625f]">Bloqueado en garantías</p>
-              <p className="mt-1 text-[12.5px] font-semibold text-[var(--destructive)] tabular-nums">{money(blocked)}</p>
-            </div>
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-2.5">
               <p className="text-[10.5px] text-[var(--muted-foreground)]">Disponible para retiro</p>
               <p className="mt-1 text-[12.5px] font-semibold tabular-nums">{money(available)}</p>
             </div>
           </div>
         ) : (
-          <div className={blocked !== undefined ? 'mt-4 grid grid-cols-2 gap-2 text-xs' : 'mt-4 grid grid-cols-1 gap-2 text-xs'}>
+          <div className="mt-4 grid grid-cols-1 gap-2 text-xs">
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-2.5">
               <p className="text-[10.5px] text-[var(--muted-foreground)]">Disponible</p>
               <p className="mt-1 text-[12.5px] font-semibold tabular-nums">{money(available)}</p>
             </div>
-            {blocked !== undefined ? (
-              <div className="rounded-lg border border-[#f0d2d1] bg-[var(--danger-soft)] p-2.5">
-                <p className="text-[10.5px] text-[#8f625f]">Bloqueado como garantía</p>
-                <p className="mt-1 text-[12.5px] font-semibold text-[var(--destructive)] tabular-nums">{money(blocked)}</p>
-              </div>
-            ) : null}
           </div>
         )}
       </div>

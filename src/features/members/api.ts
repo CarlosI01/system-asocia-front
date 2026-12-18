@@ -165,6 +165,8 @@ export type MemberDetail = {
       total: number
       active: number
       overdue: number
+      /** Créditos aprobados, desembolsados o activos (incluye mora). */
+      activeOrApproved: number
       principalOutstanding: string
       interestOutstanding: string
       totalOutstanding: string
