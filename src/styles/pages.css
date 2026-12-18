@@ -2899,6 +2899,37 @@
   [data-print-sheet='member-ficha'] .firma-block {
     break-inside: avoid;
   }
+  /* La ficha se muestra dentro de un modal: se neutralizan los contenedores
+     del diálogo para que la impresión A4 salga limpia y sin recortes. */
+  body:has([data-print-sheet='member-ficha']) [data-print-modal='true'] {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+  }
+  body:has([data-print-sheet='member-ficha']) [data-print-modal='true'] > section {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+  body:has([data-print-sheet='member-ficha']) [data-print-modal='true'] > section > header,
+  body:has([data-print-sheet='member-ficha']) [data-print-modal='true'] > section > footer {
+    display: none !important;
+  }
+  body:has([data-print-sheet='member-ficha']) [data-print-modal='true'] > section > div {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
   [data-print-sheet='member-ficha'] * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

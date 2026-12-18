@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, Download, Eye, FileText, KeyRound, Pencil, Printer, ShieldCheck, Upload, UserRound, Wallet } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, FileText, KeyRound, Pencil, Printer, ShieldCheck, UserRound, Wallet } from 'lucide-react'
 import { Alert, Modal } from '@/components/ui'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -9,10 +9,7 @@ import { PageHeader, StatCard } from '@/components/ui/PageHeader'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { ReceiptDetailModal } from '@/features/receipts/ReceiptDetailModal'
 import { MemberCredentialsDialog } from '@/features/members/MemberCredentialsDialog'
-import {
-  MemberDocumentDialog,
-  memberDocumentTypeLabels,
-} from '@/features/members/MemberDocumentDialog'
+import { MemberDocumentDialog } from '@/features/members/MemberDocumentDialog'
 import { MemberFormDialog } from '@/features/members/MemberFormDialog'
 import { MemberPlanillaLuzDialog } from '@/features/members/MemberPlanillaLuzDialog'
 import { MemberRegistrationSheet } from '@/features/members/MemberRegistrationSheet'
@@ -30,7 +27,6 @@ import { membersApi, type MemberDocument, type MemberInitialCredentials } from '
 import {
   DEFAULT_AUTHORIZATION_TEXT,
   DEFAULT_TERMS_TEXT,
-  formatFileSize,
   identityTypeLabel,
 } from '@/features/members/schemas'
 import type { AccountMovementDirection, SavingsAccountType } from '@/features/savings/api'
@@ -54,6 +50,7 @@ export default function MemberDetailPage() {
   const canManage = useAuthStore((state) => state.can('members.manage'))
   const canCollect = useAuthStore((state) => state.can('savings.collect'))
   const [editOpen, setEditOpen] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [movement, setMovement] = useState<{
     accountType: SavingsAccountType
@@ -62,7 +59,6 @@ export default function MemberDetailPage() {
   const [receiptId, setReceiptId] = useState<string | null>(null)
   const [documentOpen, setDocumentOpen] = useState(false)
   const [planillaOpen, setPlanillaOpen] = useState(false)
-  const [pdfBusy, setPdfBusy] = useState(false)
   const configurationQuery = useConfiguration()
   const [documentError, setDocumentError] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
@@ -75,8 +71,6 @@ export default function MemberDetailPage() {
   async function viewCedulaPdf() {
     if (!data) return
     setDocumentError(null)
-    setPdfBusy(true)
-
     // Se abre la pestaña dentro del gesto del usuario para evitar bloqueos de
     // ventanas emergentes; luego se carga el PDF autenticado como blob.
     const previewWindow = window.open('about:blank', '_blank')
@@ -102,8 +96,6 @@ export default function MemberDetailPage() {
     } catch (error) {
       previewWindow?.close()
       setDocumentError(getErrorMessage(error))
-    } finally {
-      setPdfBusy(false)
     }
   }
 
@@ -170,15 +162,6 @@ export default function MemberDetailPage() {
                 <ArrowLeft size={15} /> Volver
               </Link>
             ) : null}
-            {data && !isSelf ? (
-              <Button
-                variant="secondary"
-                icon={<Printer size={15} />}
-                onClick={() => window.print()}
-              >
-                Imprimir / Descargar Ficha PDF
-              </Button>
-            ) : null}
             {canManage && data ? (
               <>
                 <Button variant="secondary" icon={<Pencil size={15} />} onClick={() => setEditOpen(true)}>
@@ -230,24 +213,87 @@ export default function MemberDetailPage() {
             </div>
           </Card>
 
-          {!isSelf ? (
-            <MemberRegistrationSheet
-              data={data}
-              authorizationText={
-                configurationQuery.data?.textoAutorizacionCaja?.trim() ||
-                DEFAULT_AUTHORIZATION_TEXT
-              }
-              termsText={
-                configurationQuery.data?.textoTerminosCondiciones?.trim() || DEFAULT_TERMS_TEXT
-              }
-              isSelf={isSelf}
-              canManage={canManage}
-              onEditBeneficiary={() => setEditOpen(true)}
-              onViewCedulaPdf={() => void viewCedulaPdf()}
-              onDownloadCedulaPdf={() => void downloadCedulaPdf()}
-              onDownloadDocument={(document) => void downloadDocument(document)}
-            />
-          ) : null}
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Card>
+              <CardHeader
+                title="Datos personales"
+                icon={<UserRound size={16} />}
+                actions={
+                  !isSelf ? (
+                    <Button
+                      size="sm"
+                      icon={<FileText size={13} />}
+                      onClick={() => setSheetOpen(true)}
+                    >
+                      Ver Ficha / Solicitud de Ingreso
+                    </Button>
+                  ) : undefined
+                }
+              />
+              <dl className="grid gap-3 p-4 text-xs sm:grid-cols-2">
+                {[
+                  ['Nombres', data.person.givenNames],
+                  ['Apellidos', data.person.familyNames],
+                  ['Tipo de documento', identityTypeLabel(data.person.identityType)],
+                  ['Número de documento', data.person.identityNumber ?? (data.person.identityLast4 ? `••••${data.person.identityLast4}` : '—')],
+                  ['Nacimiento', data.person.birthDate ? dateOnly(data.person.birthDate) : '—'],
+                  ['Miembro desde', dateOnly(data.member.joinedOn)],
+                  [
+                    'Socio patrocinador',
+                    data.member.recommendedBy
+                      ? `${data.member.recommendedBy.memberCode} · ${data.member.recommendedBy.name}`
+                      : 'Fundador (sin patrocinador)',
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-[var(--muted-foreground)]">{label}</dt>
+                    <dd className="mt-1 font-medium">{value || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="border-t border-[var(--border)] p-4">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Contactos</p>
+                <div className="space-y-1.5 text-xs">
+                  {data.contacts.length === 0 ? <p className="text-[var(--muted-foreground)]">Sin contactos registrados.</p> : null}
+                  {data.contacts.map((contact) => (
+                    <div key={contact.id} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--muted-foreground)]">{statusLabel(contact.kind)}</span>
+                      <span className="font-medium">{contact.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader title="Resumen financiero" icon={<Wallet size={16} />} />
+              <div className="grid gap-3 p-4 text-xs sm:grid-cols-2">
+                <div className="rounded-lg bg-[var(--muted)] p-3">
+                  <p className="text-[var(--muted-foreground)]">Cuenta de ahorro</p>
+                  <p className="mt-1 font-semibold">{ACTIVE_ACCOUNT_NAME}</p>
+                </div>
+                <div className="rounded-lg bg-[var(--muted)] p-3">
+                  <p className="text-[var(--muted-foreground)]">Saldo</p>
+                  <p className="mt-1 font-semibold">{money(ordinaryBalance)}</p>
+                </div>
+                <div className="rounded-lg bg-[var(--muted)] p-3">
+                  <p className="text-[var(--muted-foreground)]">Capital pendiente</p>
+                  <p className="mt-1 font-semibold">{money(data.financial.loans.principalOutstanding)}</p>
+                </div>
+                {hasApprovedOrActiveLoan ? (
+                  <div className="rounded-lg bg-[var(--muted)] p-3">
+                    <p className="text-[var(--muted-foreground)]">Interés pendiente</p>
+                    <p className="mt-1 font-semibold">{money(data.financial.loans.interestOutstanding)}</p>
+                  </div>
+                ) : null}
+              </div>
+              <div className="border-t border-[var(--border)] px-4 py-3">
+                <Link to={`/savings?memberId=${data.member.id}`} className="text-xs font-semibold text-[var(--primary)]">
+                  Ver aportaciones y extracto →
+                </Link>
+              </div>
+            </Card>
+          </div>
 
           <div className="grid gap-3">
             <AccountCard
@@ -334,322 +380,127 @@ export default function MemberDetailPage() {
               </p>
             </div>
           )}
+        </div>
+      ) : null}
 
-          <div className="grid gap-4 xl:grid-cols-2">
+      {sheetOpen && data && !isSelf ? (
+        <Modal
+          open
+          onClose={() => setSheetOpen(false)}
+          title="Ficha / Solicitud de Ingreso"
+          description={`${data.person.name} · ${data.member.memberCode}`}
+          size="xl"
+          printable
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setSheetOpen(false)}>
+                Cerrar
+              </Button>
+              <Button icon={<Printer size={15} />} onClick={() => window.print()}>
+                Imprimir / Descargar Solicitud PDF
+              </Button>
+            </>
+          }
+        >
+          {documentError ? (
+            <div className="no-print mb-3">
+              <Alert tone="error">{documentError}</Alert>
+            </div>
+          ) : null}
+          <MemberRegistrationSheet
+            data={data}
+            authorizationText={
+              configurationQuery.data?.textoAutorizacionCaja?.trim() ||
+              DEFAULT_AUTHORIZATION_TEXT
+            }
+            termsText={
+              configurationQuery.data?.textoTerminosCondiciones?.trim() || DEFAULT_TERMS_TEXT
+            }
+            isSelf={isSelf}
+            canManage={canManage}
+            onEditBeneficiary={() => setEditOpen(true)}
+            onViewCedulaPdf={() => void viewCedulaPdf()}
+            onDownloadCedulaPdf={() => void downloadCedulaPdf()}
+            onUploadCedulaPdf={canManage ? () => setDocumentOpen(true) : undefined}
+            onUploadPlanillaLuz={canManage ? () => setPlanillaOpen(true) : undefined}
+            onDownloadDocument={(document) => void downloadDocument(document)}
+          />
+
+          <div className="no-print mt-5 space-y-4">
             <Card>
-              <CardHeader title="Datos personales" icon={<UserRound size={16} />} />
-              <dl className="grid gap-3 p-4 text-xs sm:grid-cols-2">
-                {[
-                  ['Nombres', data.person.givenNames],
-                  ['Apellidos', data.person.familyNames],
-                  ['Tipo de documento', identityTypeLabel(data.person.identityType)],
-                  ['Número de documento', data.person.identityNumber ?? (data.person.identityLast4 ? `••••${data.person.identityLast4}` : '—')],
-                  ['Nacimiento', data.person.birthDate ? dateOnly(data.person.birthDate) : '—'],
-                  ['Miembro desde', dateOnly(data.member.joinedOn)],
-                  [
-                    'Socio patrocinador',
-                    data.member.recommendedBy
-                      ? `${data.member.recommendedBy.memberCode} · ${data.member.recommendedBy.name}`
-                      : 'Fundador (sin patrocinador)',
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-[var(--muted-foreground)]">{label}</dt>
-                    <dd className="mt-1 font-medium">{value || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="border-t border-[var(--border)] p-4">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Contactos</p>
-                <div className="space-y-1.5 text-xs">
-                  {data.contacts.length === 0 ? <p className="text-[var(--muted-foreground)]">Sin contactos registrados.</p> : null}
-                  {data.contacts.map((contact) => (
-                    <div key={contact.id} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--muted-foreground)]">{statusLabel(contact.kind)}</span>
-                      <span className="font-medium">{contact.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Card>
-
-            <Card>
-              <CardHeader title="Resumen financiero" icon={<Wallet size={16} />} />
-              <div className="grid gap-3 p-4 text-xs sm:grid-cols-2">
-                <div className="rounded-lg bg-[var(--muted)] p-3">
-                  <p className="text-[var(--muted-foreground)]">Cuenta de ahorro</p>
-                  <p className="mt-1 font-semibold">{ACTIVE_ACCOUNT_NAME}</p>
-                </div>
-                <div className="rounded-lg bg-[var(--muted)] p-3">
-                  <p className="text-[var(--muted-foreground)]">Saldo</p>
-                  <p className="mt-1 font-semibold">{money(ordinaryBalance)}</p>
-                </div>
-                <div className="rounded-lg bg-[var(--muted)] p-3">
-                  <p className="text-[var(--muted-foreground)]">Capital pendiente</p>
-                  <p className="mt-1 font-semibold">{money(data.financial.loans.principalOutstanding)}</p>
-                </div>
-                {hasApprovedOrActiveLoan ? (
-                  <div className="rounded-lg bg-[var(--muted)] p-3">
-                    <p className="text-[var(--muted-foreground)]">Interés pendiente</p>
-                    <p className="mt-1 font-semibold">{money(data.financial.loans.interestOutstanding)}</p>
-                  </div>
-                ) : null}
-              </div>
-              <div className="border-t border-[var(--border)] px-4 py-3">
-                <Link to={`/savings?memberId=${data.member.id}`} className="text-xs font-semibold text-[var(--primary)]">
-                  Ver aportaciones y extracto →
-                </Link>
-              </div>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader title="Historial de estados" description="Eventos append-only de membresía." icon={<ShieldCheck size={16} />} />
-            <div className="divide-y divide-[var(--border)]">
-              {data.statusHistory.length === 0 ? (
-                <p className="px-4 py-6 text-center text-xs text-[var(--muted-foreground)]">Sin cambios de estado registrados.</p>
-              ) : (
-                data.statusHistory.map((event) => (
-                  <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
-                    <div>
-                      <p className="font-medium">
-                        {statusLabel(event.fromStatus)} → {statusLabel(event.toStatus)}
-                      </p>
-                      <p className="text-[var(--muted-foreground)]">{event.reason}</p>
-                    </div>
-                    <span className="text-[var(--muted-foreground)]">{dateTime(event.recordedAt)}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="Expediente digital y documentos"
-              description="Cédula de identidad en PDF, documentos del expediente y comprobantes generados por la Caja."
-              icon={<FileText size={16} />}
-            />
-
-            <div className="border-b border-[var(--border)] px-4 py-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                Cédula de identidad (PDF)
-              </p>
-              <div className="rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--accent)] text-[var(--primary)]">
-                      <FileText size={18} />
-                    </span>
-                    <div className="min-w-0">
-                      {data.cedulaPdf ? (
-                        <>
-                          <p className="truncate text-xs font-semibold text-[var(--foreground)]">
-                            {data.cedulaPdf.fileName}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                            {formatFileSize(data.cedulaPdf.size)}
-                            {data.cedulaPdf.uploadedAt
-                              ? ` · Cargado el ${dateTime(data.cedulaPdf.uploadedAt)}`
-                              : ''}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-xs font-semibold text-[var(--foreground)]">
-                            Sin PDF de cédula cargado
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                            {canManage && !isSelf
-                              ? 'Sube el archivo PDF para completar el expediente digital del socio.'
-                              : 'La administración aún no ha cargado este documento.'}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {data.cedulaPdf ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={<Eye size={13} />}
-                          loading={pdfBusy}
-                          onClick={() => void viewCedulaPdf()}
-                        >
-                          Ver PDF
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={<Download size={13} />}
-                          onClick={() => void downloadCedulaPdf()}
-                        >
-                          Descargar
-                        </Button>
-                      </>
-                    ) : null}
-                    {canManage && !isSelf ? (
-                      <Button
-                        size="sm"
-                        icon={<Upload size={13} />}
-                        onClick={() => setDocumentOpen(true)}
-                      >
-                        {data.cedulaPdf ? 'Reemplazar PDF' : 'Subir cédula (PDF)'}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-                {documentError ? (
-                  <div className="mt-3">
-                    <Alert tone="error">{documentError}</Alert>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="border-b border-[var(--border)] px-4 py-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                Planilla de luz
-              </p>
-              <div className="rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--accent)] text-[var(--primary)]">
-                      <FileText size={18} />
-                    </span>
-                    <div className="min-w-0">
-                      {data.planillaLuz ? (
-                        <>
-                          <p className="truncate text-xs font-semibold text-[var(--foreground)]">
-                            {data.planillaLuz.fileName}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                            {formatFileSize(data.planillaLuz.byteSize)}
-                            {data.planillaLuz.createdAt
-                              ? ` · Cargada el ${dateOnly(data.planillaLuz.createdAt)}`
-                              : ''}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-xs font-semibold text-[var(--foreground)]">
-                            Sin planilla de luz adjunta
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                            {canManage && !isSelf
-                              ? 'Sube la planilla de luz en PDF o imagen para completar el expediente.'
-                              : 'La administración aún no ha cargado este documento.'}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {data.planillaLuz ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<Download size={13} />}
-                        onClick={() => void downloadDocument(data.planillaLuz!)}
-                      >
-                        Descargar
-                      </Button>
-                    ) : null}
-                    {canManage && !isSelf ? (
-                      <Button
-                        size="sm"
-                        icon={<Upload size={13} />}
-                        onClick={() => setPlanillaOpen(true)}
-                      >
-                        {data.planillaLuz ? 'Reemplazar planilla' : 'Subir planilla de luz'}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-b border-[var(--border)] px-4 py-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                Otros documentos del expediente
-              </p>
+              <CardHeader
+                title="Historial de estados"
+                description="Eventos append-only de membresía."
+                icon={<ShieldCheck size={16} />}
+              />
               <div className="divide-y divide-[var(--border)]">
-                {data.documents.filter((document) => document.documentType !== 'planilla_luz')
-                  .length === 0 ? (
-                  <p className="py-5 text-center text-xs text-[var(--muted-foreground)]">
-                    Sin otros documentos registrados en el expediente.
+                {data.statusHistory.length === 0 ? (
+                  <p className="px-4 py-6 text-center text-xs text-[var(--muted-foreground)]">
+                    Sin cambios de estado registrados.
                   </p>
                 ) : (
-                  data.documents
-                    .filter((document) => document.documentType !== 'planilla_luz')
-                    .map((document) => (
+                  data.statusHistory.map((event) => (
                     <div
-                      key={document.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                      key={event.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
                     >
-                      <div className="min-w-0">
+                      <div>
                         <p className="font-medium">
-                          {memberDocumentTypeLabels[document.documentType] ?? document.documentType}
+                          {statusLabel(event.fromStatus)} → {statusLabel(event.toStatus)}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                          {document.fileName ?? 'Archivo sin nombre'}
-                          {' · '}
-                          {fileSizeLabel(document.byteSize)}
-                          {document.createdAt ? ` · ${dateOnly(document.createdAt)}` : ''}
-                        </p>
+                        <p className="text-[var(--muted-foreground)]">{event.reason}</p>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<Download size={13} />}
-                        onClick={() => void downloadDocument(document)}
-                      >
-                        Descargar
-                      </Button>
+                      <span className="text-[var(--muted-foreground)]">
+                        {dateTime(event.recordedAt)}
+                      </span>
                     </div>
                   ))
                 )}
               </div>
-            </div>
+            </Card>
 
-            <div className="px-4 py-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                Comprobantes generados
-              </p>
-              {statement.isPending ? (
-                <p className="py-3 text-xs text-[var(--muted-foreground)]">Cargando comprobantes…</p>
-              ) : receiptItems.length === 0 ? (
-                <p className="py-3 text-xs text-[var(--muted-foreground)]">
-                  Aún no hay comprobantes de ahorro o rendimientos para este socio.
-                </p>
-              ) : (
-                <div className="divide-y divide-[var(--border)]">
-                  {receiptItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="flex w-full flex-wrap items-center justify-between gap-2 py-2.5 text-left text-xs hover:bg-[var(--muted)]"
-                      onClick={() => setReceiptId(item.receipt!.id)}
-                    >
-                      <span className="font-mono font-semibold text-[var(--primary)]">
-                        {item.receipt!.receiptNumber}
-                      </span>
-                      <span className="min-w-0 flex-1 px-2 text-[var(--muted-foreground)]">
-                        {statusLabel(item.movementType)}
-                      </span>
-                      <span className="font-semibold">{money(item.amount)}</span>
-                      <span className="text-[11px] text-[var(--muted-foreground)]">
-                        {item.valueDate ? dateOnly(item.valueDate) : dateTime(item.recognizedAt)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
-        </div>
+            <Card>
+              <CardHeader
+                title="Comprobantes generados"
+                description="Comprobantes de ahorro y rendimientos del socio."
+                icon={<FileText size={16} />}
+              />
+              <div className="px-4 py-2">
+                {statement.isPending ? (
+                  <p className="py-3 text-xs text-[var(--muted-foreground)]">
+                    Cargando comprobantes…
+                  </p>
+                ) : receiptItems.length === 0 ? (
+                  <p className="py-3 text-xs text-[var(--muted-foreground)]">
+                    Aún no hay comprobantes de ahorro o rendimientos para este socio.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--border)]">
+                    {receiptItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="flex w-full flex-wrap items-center justify-between gap-2 py-2.5 text-left text-xs hover:bg-[var(--muted)]"
+                        onClick={() => setReceiptId(item.receipt!.id)}
+                      >
+                        <span className="font-mono font-semibold text-[var(--primary)]">
+                          {item.receipt!.receiptNumber}
+                        </span>
+                        <span className="min-w-0 flex-1 px-2 text-[var(--muted-foreground)]">
+                          {statusLabel(item.movementType)}
+                        </span>
+                        <span className="font-semibold">{money(item.amount)}</span>
+                        <span className="text-[11px] text-[var(--muted-foreground)]">
+                          {item.valueDate ? dateOnly(item.valueDate) : dateTime(item.recognizedAt)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </div>
+        </Modal>
       ) : null}
 
       {editOpen && data ? (
@@ -764,14 +615,6 @@ function paymentMethodLabel(method: string | null | undefined): string {
     default:
       return method?.trim() || '—'
   }
-}
-
-function fileSizeLabel(value: string | null): string {
-  const bytes = Number(value)
-  if (!Number.isFinite(bytes) || bytes <= 0) return '—'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function AccountCard({

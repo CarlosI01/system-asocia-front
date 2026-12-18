@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckSquare, Download, Eye, FileText, Square } from 'lucide-react'
+import { CheckSquare, Download, Eye, FileText, Square, Upload } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { memberDocumentTypeLabels } from '@/features/members/MemberDocumentDialog'
@@ -52,6 +52,8 @@ function DocumentRow({
   emptyLabel,
   onView,
   onDownload,
+  onUpload,
+  uploadLabel,
 }: {
   label: string
   fileName: string | null
@@ -59,6 +61,8 @@ function DocumentRow({
   emptyLabel: string
   onView?: () => void
   onDownload?: () => void
+  onUpload?: () => void
+  uploadLabel?: string
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[#fafbfa] px-3 py-2.5 text-xs">
@@ -80,14 +84,14 @@ function DocumentRow({
           )}
         </div>
       </div>
-      {fileName && (onView || onDownload) ? (
+      {onView || onDownload || onUpload ? (
         <div className="no-print flex flex-wrap items-center gap-2">
-          {onView ? (
+          {fileName && onView ? (
             <Button size="sm" variant="secondary" icon={<Eye size={13} />} onClick={onView}>
               Ver
             </Button>
           ) : null}
-          {onDownload ? (
+          {fileName && onDownload ? (
             <Button
               size="sm"
               variant="secondary"
@@ -95,6 +99,16 @@ function DocumentRow({
               onClick={onDownload}
             >
               Descargar
+            </Button>
+          ) : null}
+          {onUpload ? (
+            <Button
+              size="sm"
+              variant={fileName ? 'secondary' : 'primary'}
+              icon={<Upload size={13} />}
+              onClick={onUpload}
+            >
+              {uploadLabel ?? (fileName ? 'Reemplazar' : 'Subir')}
             </Button>
           ) : null}
         </div>
@@ -112,6 +126,8 @@ export function MemberRegistrationSheet({
   onEditBeneficiary,
   onViewCedulaPdf,
   onDownloadCedulaPdf,
+  onUploadCedulaPdf,
+  onUploadPlanillaLuz,
   onDownloadDocument,
 }: {
   data: MemberDetail
@@ -122,6 +138,8 @@ export function MemberRegistrationSheet({
   onEditBeneficiary?: () => void
   onViewCedulaPdf?: () => void
   onDownloadCedulaPdf?: () => void
+  onUploadCedulaPdf?: () => void
+  onUploadPlanillaLuz?: () => void
   onDownloadDocument: (document: MemberDocument) => void
 }) {
   const phone =
@@ -153,13 +171,13 @@ export function MemberRegistrationSheet({
       <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[var(--primary)] pb-4">
         <div>
           <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--primary)]">
-            Caja de Ahorro · Asociación 15 de Septiembre
+            Caja de Ahorro Innovación del Agro
           </p>
           <h2
             className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.02em] text-[var(--foreground)]"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            Ficha de Inscripción
+            Solicitud de Ingreso
           </h2>
           <p className="mt-1 text-[11.5px] text-[var(--muted-foreground)]">
             Datos registrados del socio y su expediente digital.
@@ -306,6 +324,8 @@ export function MemberRegistrationSheet({
               emptyLabel="Sin PDF de cédula cargado."
               onView={onViewCedulaPdf}
               onDownload={onDownloadCedulaPdf}
+              onUpload={onUploadCedulaPdf}
+              uploadLabel={data.cedulaPdf ? 'Reemplazar PDF' : 'Subir cédula (PDF)'}
             />
             <DocumentRow
               label="Planilla de luz"
@@ -325,6 +345,8 @@ export function MemberRegistrationSheet({
                   ? () => onDownloadDocument(data.planillaLuz!)
                   : undefined
               }
+              onUpload={onUploadPlanillaLuz}
+              uploadLabel={data.planillaLuz ? 'Reemplazar planilla' : 'Subir planilla de luz'}
             />
             {otherDocuments.length > 0 ? (
               <div className="rounded-lg border border-[var(--border)] px-3 py-2.5 text-xs">
@@ -414,29 +436,50 @@ export function MemberRegistrationSheet({
                 </div>
               </div>
             </div>
+
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              Fecha de aceptación:{' '}
+              <b className="font-semibold text-[var(--foreground)]">
+                {data.member.authorizationAcceptedAt
+                  ? dateTime(data.member.authorizationAcceptedAt)
+                  : 'Pendiente de registro'}
+              </b>
+            </p>
           </div>
         </FichaSection>
 
         <section className="firma-block break-inside-avoid border-t border-[var(--border)] pt-4">
-          <div className="grid gap-10 pt-10 sm:grid-cols-2">
+          <p className="mb-4 text-[10.5px] font-bold uppercase tracking-wide text-[var(--primary)]">
+            Firmas de la Solicitud de Ingreso
+          </p>
+          <div className="grid gap-10 pt-6 sm:grid-cols-2">
             <div className="text-center">
               <div className="mx-auto h-px w-full max-w-[280px] bg-[var(--foreground)]" />
               <p className="mt-1.5 text-[11.5px] font-semibold text-[var(--foreground)]">
-                Firma del Socio
+                Firma del Solicitante / Socio
               </p>
-              <p className="text-[11px] text-[var(--muted-foreground)]">
+              <p className="mt-0.5 text-[11px] font-medium text-[var(--foreground)]">
                 {data.person.name}
-                {data.person.identityNumber ? ` · C.C. ${data.person.identityNumber}` : ''}
+              </p>
+              <p className="text-[10.5px] text-[var(--muted-foreground)]">
+                {identityTypeLabel(data.person.identityType)}:{' '}
+                {data.person.identityNumber ??
+                  (data.person.identityLast4
+                    ? `••••${data.person.identityLast4}`
+                    : 'No registrado')}
               </p>
             </div>
             <div className="text-center">
               <div className="mx-auto h-px w-full max-w-[280px] bg-[var(--foreground)]" />
               <p className="mt-1.5 text-[11.5px] font-semibold text-[var(--foreground)]">
-                Caja de Ahorro · Secretaría
+                Firma del Responsable / Representante de la Caja de Ahorro Innovación del Agro
               </p>
-              <p className="text-[11px] text-[var(--muted-foreground)]">
-                Recepción y verificación de documentos
+              <p className="mt-0.5 text-[10.5px] text-[var(--muted-foreground)]">
+                Nombre y cargo: ______________________________
               </p>
+              <div className="mx-auto mt-2 grid h-12 w-36 place-items-center rounded border border-dashed border-[var(--border)] text-[9.5px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                Sello
+              </div>
             </div>
           </div>
         </section>
