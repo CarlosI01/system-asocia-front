@@ -7,5 +7,6 @@ import '@/styles/dashboard.css'
 import '@/styles/pages.css'
 import '@/styles/connected.css'
 import '@/styles/admin-legacy.css'
+import '@/styles/ficha-inscripcion.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

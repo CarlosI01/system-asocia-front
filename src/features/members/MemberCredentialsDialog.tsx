@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, MessageCircle, ShieldCheck } from 'lucide-react'
+import { Check, Copy, MessageCircle, Printer, ShieldCheck } from 'lucide-react'
 import { Alert, Button, Modal } from '@/components/ui'
 import type { MemberInitialCredentials } from '@/features/members/api'
 import {
@@ -19,6 +19,8 @@ type Props = {
   credentials: MemberInitialCredentials
   /** Aviso opcional (por ejemplo, si el socio se creó pero el PDF de la cédula no se pudo guardar). */
   notice?: string | null
+  /** Muestra la confirmación de alta con la opción de imprimir la Ficha de Inscripción. */
+  onPrintFicha?: () => void
 }
 
 export function MemberCredentialsDialog({
@@ -29,6 +31,7 @@ export function MemberCredentialsDialog({
   phone,
   credentials,
   notice,
+  onPrintFicha,
 }: Props) {
   const [copied, setCopied] = useState(false)
   const accessUrl = portalAccessUrl()
@@ -74,8 +77,12 @@ export function MemberCredentialsDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="Credenciales del Portal de Socios"
-      description="Estos datos se muestran una sola vez. Compártelos únicamente con el socio."
+      title={onPrintFicha ? 'Socio registrado correctamente' : 'Credenciales del Portal de Socios'}
+      description={
+        onPrintFicha
+          ? 'El socio y su aportación inicial fueron registrados. Imprime su Ficha de Inscripción o cierra para hacerlo después desde su ficha.'
+          : 'Estos datos se muestran una sola vez. Compártelos únicamente con el socio.'
+      }
       size="md"
       footer={
         <>
@@ -93,7 +100,14 @@ export function MemberCredentialsDialog({
           >
             Enviar credenciales por WhatsApp
           </Button>
-          <Button onClick={onClose}>Entendido</Button>
+          {onPrintFicha ? (
+            <Button icon={<Printer size={15} />} onClick={onPrintFicha}>
+              Imprimir Ficha de Inscripción
+            </Button>
+          ) : null}
+          <Button variant={onPrintFicha ? 'secondary' : 'primary'} onClick={onClose}>
+            {onPrintFicha ? 'Cerrar' : 'Entendido'}
+          </Button>
         </>
       }
     >

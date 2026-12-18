@@ -6,6 +6,7 @@ import { Field, FormGrid, Input, Select, Textarea } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
 import { useConfiguration } from '@/features/configuration/hooks'
 import { MemberCredentialsDialog } from '@/features/members/MemberCredentialsDialog'
+import { MemberRegistrationFichaDialog } from '@/features/members/MemberRegistrationFichaDialog'
 import {
   useCreateMember,
   useInitialContributionConfig,
@@ -135,6 +136,8 @@ export function MemberFormDialog({
     requiresSponsor && activeMembers.isSuccess && activeList.length === 0
 
   const [createdAccess, setCreatedAccess] = useState<CreatedAccess | null>(null)
+  const [createdMember, setCreatedMember] = useState<MemberDetail | null>(null)
+  const [createdFichaOpen, setCreatedFichaOpen] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
   const [pdfFile, setPdfFile] = useState<File | null>(null)
   const [pdfInputKey, setPdfInputKey] = useState(0)
@@ -221,6 +224,8 @@ export function MemberFormDialog({
   useEffect(() => {
     if (!open) {
       setCreatedAccess(null)
+      setCreatedMember(null)
+      setCreatedFichaOpen(false)
       setLocalError(null)
       setPdfFile(null)
       setPdfInputKey((key) => key + 1)
@@ -353,6 +358,7 @@ export function MemberFormDialog({
               (contact) => contact.kind === 'phone' || contact.kind === 'mobile',
             )?.value ?? null
 
+          setCreatedMember(created)
           setCreatedAccess({
             ...created.initialCredentials,
             memberName: created.person.name,
@@ -394,7 +400,9 @@ export function MemberFormDialog({
   }
 
   function finishCredentials() {
+    setCreatedFichaOpen(false)
     setCreatedAccess(null)
+    setCreatedMember(null)
     onClose()
   }
 
@@ -1137,6 +1145,17 @@ export function MemberFormDialog({
           phone={createdAccess.phone}
           credentials={createdAccess}
           notice={createdAccess.notice}
+          onPrintFicha={createdMember ? () => setCreatedFichaOpen(true) : undefined}
+        />
+      ) : null}
+
+      {createdMember ? (
+        <MemberRegistrationFichaDialog
+          open={createdFichaOpen}
+          onClose={() => setCreatedFichaOpen(false)}
+          data={createdMember}
+          authorizationText={authorizationText}
+          termsText={termsText}
         />
       ) : null}
     </>

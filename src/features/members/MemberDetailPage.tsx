@@ -12,6 +12,7 @@ import { MemberCredentialsDialog } from '@/features/members/MemberCredentialsDia
 import { MemberDocumentDialog } from '@/features/members/MemberDocumentDialog'
 import { MemberFormDialog } from '@/features/members/MemberFormDialog'
 import { MemberPlanillaLuzDialog } from '@/features/members/MemberPlanillaLuzDialog'
+import { MemberRegistrationFichaDialog } from '@/features/members/MemberRegistrationFichaDialog'
 import { MemberRegistrationSheet } from '@/features/members/MemberRegistrationSheet'
 import { MemberStatusDialog } from '@/features/members/MemberStatusDialog'
 import { useConfiguration } from '@/features/configuration/hooks'
@@ -51,6 +52,7 @@ export default function MemberDetailPage() {
   const canCollect = useAuthStore((state) => state.can('savings.collect'))
   const [editOpen, setEditOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [fichaOpen, setFichaOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [movement, setMovement] = useState<{
     accountType: SavingsAccountType
@@ -162,6 +164,11 @@ export default function MemberDetailPage() {
                 <ArrowLeft size={15} /> Volver
               </Link>
             ) : null}
+            {!isSelf && data ? (
+              <Button variant="secondary" icon={<Printer size={15} />} onClick={() => setFichaOpen(true)}>
+                Imprimir Ficha
+              </Button>
+            ) : null}
             {canManage && data ? (
               <>
                 <Button variant="secondary" icon={<Pencil size={15} />} onClick={() => setEditOpen(true)}>
@@ -220,13 +227,22 @@ export default function MemberDetailPage() {
                 icon={<UserRound size={16} />}
                 actions={
                   !isSelf ? (
-                    <Button
-                      size="sm"
-                      icon={<FileText size={13} />}
-                      onClick={() => setSheetOpen(true)}
-                    >
-                      Ver Ficha / Solicitud de Ingreso
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        icon={<FileText size={13} />}
+                        onClick={() => setFichaOpen(true)}
+                      >
+                        Ver Ficha / Solicitud de Ingreso
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setSheetOpen(true)}
+                      >
+                        Expediente
+                      </Button>
+                    </div>
                   ) : undefined
                 }
               />
@@ -377,11 +393,21 @@ export default function MemberDetailPage() {
         </div>
       ) : null}
 
+      {fichaOpen && data && !isSelf ? (
+        <MemberRegistrationFichaDialog
+          open
+          onClose={() => setFichaOpen(false)}
+          data={data}
+          authorizationText={configurationQuery.data?.textoAutorizacionCaja}
+          termsText={configurationQuery.data?.textoTerminosCondiciones}
+        />
+      ) : null}
+
       {sheetOpen && data && !isSelf ? (
         <Modal
           open
           onClose={() => setSheetOpen(false)}
-          title="Ficha / Solicitud de Ingreso"
+          title="Expediente del socio"
           description={`${data.person.name} · ${data.member.memberCode}`}
           size="xl"
           printable
