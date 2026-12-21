@@ -124,7 +124,7 @@
   margin: 0;
   color: #d97a2b;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 7.5pt;
+  font-size: 8pt;
   font-weight: 700;
   letter-spacing: 2.4px;
   line-height: 1.2;
@@ -134,7 +134,7 @@
   margin: 4px 0 3px;
   color: #2f3b1c;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 23pt;
+  font-size: 31pt;
   font-weight: 700;
   letter-spacing: 1.1px;
   line-height: 1.08;
@@ -144,7 +144,7 @@
   margin: 0;
   color: #7b8e32;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 10pt;
+  font-size: 11pt;
   font-style: italic;
   letter-spacing: 0.4px;
   line-height: 1.2;
@@ -173,13 +173,13 @@
 .ficha-oficial__section-number {
   display: inline-grid;
   place-items: center;
-  width: 17px;
-  height: 17px;
-  flex: 0 0 17px;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
   border-radius: 50%;
   background: #7b8e32;
   color: #ffffff;
-  font-size: 8pt;
+  font-size: 9pt;
   font-weight: 700;
   line-height: 1;
 }
@@ -188,7 +188,7 @@
   margin: 0;
   color: #3f4d24;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 10.5pt;
+  font-size: 12pt;
   font-weight: 700;
   letter-spacing: 1px;
   line-height: 1.2;
@@ -232,9 +232,9 @@
   margin-bottom: 2px;
   overflow: hidden;
   color: #5d6850;
-  font-size: 7pt;
+  font-size: 8.5pt;
   font-weight: 700;
-  letter-spacing: 0.35px;
+  letter-spacing: 0.25px;
   line-height: 1.25;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -243,12 +243,12 @@
 
 .ficha-oficial__value {
   display: block;
-  min-height: 23px;
+  min-height: 26px;
   overflow: hidden;
   padding: 2px 5px 3px;
   border-bottom: 1px solid #b6bfaa;
   color: #1f2918;
-  font-size: 9.2pt;
+  font-size: 11pt;
   font-weight: 600;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -347,7 +347,7 @@
   display: block;
   margin-top: 4px;
   color: #4d5940;
-  font-size: 7.8pt;
+  font-size: 8.5pt;
   font-weight: 600;
   letter-spacing: 0.2px;
   line-height: 1.3;
@@ -377,9 +377,9 @@
 .ficha-oficial__authorization-text {
   margin: 0;
   color: #2a3422;
-  font-size: 8.3pt;
+  font-size: 9.75pt;
   font-weight: 500;
-  line-height: 1.42;
+  line-height: 1.4;
 }
 
 /* Pie: fecha de inscripción y firma del socio */
@@ -404,7 +404,7 @@
   border-bottom: 1px solid #8e9a7e;
   color: #1f2918;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 11pt;
+  font-size: 12pt;
   font-weight: 700;
   line-height: 1.25;
 }
@@ -421,7 +421,7 @@
 .ficha-oficial__footer-signature .ficha-oficial__signature-caption {
   margin-top: 4px;
   color: #39442c;
-  font-size: 8.5pt;
+  font-size: 9pt;
   font-weight: 700;
   letter-spacing: 0.8px;
   text-transform: uppercase;
@@ -432,7 +432,7 @@
   margin-top: 2px;
   overflow: hidden;
   color: #5d6850;
-  font-size: 7.8pt;
+  font-size: 8.5pt;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
