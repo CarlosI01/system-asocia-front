@@ -85,7 +85,7 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  padding: 0.46in 0.6in 0.42in;
+  padding: 0.36in 0.6in 0.38in;
 }
 
 /* Encabezado */
@@ -93,7 +93,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
   border-bottom: 2px solid #7b8e32;
 }
 
@@ -184,19 +184,19 @@
 .ficha-oficial__body {
   flex: 1;
   min-height: 0;
-  padding-top: 18px;
+  padding-top: 12px;
 }
 
 .ficha-oficial__section {
-  margin-bottom: 22px;
+  margin-bottom: 14px;
 }
 
 .ficha-oficial__section-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 9px;
-  padding-bottom: 4px;
+  margin-bottom: 7px;
+  padding-bottom: 3px;
   border-bottom: 1.5px solid #7b8e32;
 }
 
@@ -228,7 +228,7 @@
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   column-gap: 16px;
-  row-gap: 11px;
+  row-gap: 8px;
 }
 
 .ficha-oficial__field--3 {
@@ -352,12 +352,15 @@
 }
 
 .ficha-oficial__grid--representative {
-  row-gap: 10px;
+  row-gap: 6px;
 }
 
 .ficha-oficial__representative-signature {
-  width: 3.1in;
-  margin-top: 6px;
+  width: 4.5in;
+  max-width: 100%;
+  /* Espacio en blanco real arriba de la línea para firmar cómodamente en papel. */
+  margin-top: 0;
+  padding-top: 56px;
 }
 
 .ficha-oficial__signature-line {
@@ -410,15 +413,15 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 30px;
+  gap: 18px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1.5px solid #d6ddcb;
 }
 
 .ficha-oficial__footer-date {
-  flex: 0 0 2.35in;
-  width: 2.35in;
+  flex: 0 0 37%;
+  width: 37%;
 }
 
 .ficha-oficial__date {
@@ -433,8 +436,10 @@
 }
 
 .ficha-oficial__footer-signature {
-  flex: 0 0 3.1in;
-  width: 3.1in;
+  flex: 0 0 58%;
+  width: 58%;
+  /* Espacio libre generoso arriba de la línea para la firma del socio. */
+  padding-top: 70px;
   padding-bottom: 2px;
   text-align: center;
 }
