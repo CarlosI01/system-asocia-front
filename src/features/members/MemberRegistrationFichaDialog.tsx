@@ -7,6 +7,10 @@ import {
   DEFAULT_TERMS_TEXT,
 } from '@/features/members/schemas'
 
+const LEGACY_AUTHORIZATION_TEXTS = new Set([
+  'Autorizo a la Caja de Ahorro de la Asociación 15 de Septiembre a solicitar, verificar, conservar y tratar mi información personal y financiera para la gestión de mi membresía, ahorros, créditos y demás servicios institucionales.',
+])
+
 export function MemberRegistrationFichaDialog({
   open,
   onClose,
@@ -21,6 +25,12 @@ export function MemberRegistrationFichaDialog({
   termsText?: string | null
 }) {
   if (!open) return null
+
+  const configuredAuthorizationText = authorizationText?.trim()
+  const resolvedAuthorizationText =
+    configuredAuthorizationText && !LEGACY_AUTHORIZATION_TEXTS.has(configuredAuthorizationText)
+      ? configuredAuthorizationText
+      : DEFAULT_AUTHORIZATION_TEXT
 
   return (
     <Modal
@@ -48,7 +58,7 @@ export function MemberRegistrationFichaDialog({
       <div className="ficha-preview-scroll">
         <MemberRegistrationFicha
           data={data}
-          authorizationText={authorizationText?.trim() || DEFAULT_AUTHORIZATION_TEXT}
+          authorizationText={resolvedAuthorizationText}
           termsText={termsText?.trim() || DEFAULT_TERMS_TEXT}
         />
       </div>

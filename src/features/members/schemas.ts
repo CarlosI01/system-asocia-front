@@ -37,7 +37,7 @@ export const MEMBER_PLANILLA_LUZ_MAX_BYTES = 5 * 1024 * 1024
 export const MEMBER_PLANILLA_LUZ_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp'
 
 export const DEFAULT_AUTHORIZATION_TEXT =
-  'Autorizo a la Caja de Ahorro de la Asociación 15 de Septiembre a solicitar, verificar, conservar y tratar mi información personal y financiera para la gestión de mi membresía, ahorros, créditos y demás servicios institucionales.'
+  'Autorizo a la Caja de Ahorro Innovación del Agro a utilizar mis datos personales conforme a la normativa de protección de datos vigente.'
 export const DEFAULT_TERMS_TEXT =
   'He leído y acepto los términos y condiciones de la Caja de Ahorro.'
 
