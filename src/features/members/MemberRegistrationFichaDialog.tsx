@@ -32,6 +32,10 @@ export function MemberRegistrationFichaDialog({
       printable
       footer={
         <>
+          <p className="no-print mr-auto max-w-md text-left text-[11px] leading-snug text-[var(--muted-foreground)]">
+            Sugerencia: desmarca «Encabezados y pies de página» en el diálogo de impresión si aún
+            aparecen.
+          </p>
           <Button variant="secondary" onClick={onClose}>
             Cerrar
           </Button>

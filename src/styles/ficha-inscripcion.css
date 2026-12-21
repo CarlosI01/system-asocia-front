@@ -4,9 +4,9 @@
    naranja #D97A2B, título en Georgia y secciones con línea oliva.
    ========================================================================== */
 
-@page ficha-inscripcion-letter {
-  size: 8.5in 11in;
-  margin: 0;
+@page {
+  size: letter portrait;
+  margin: 0 !important;
 }
 
 .ficha-preview-scroll {
@@ -440,6 +440,12 @@
 
 /* Impresión aislada: únicamente la hoja Letter de la ficha */
 @media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   html:has([data-print-sheet='member-registration-ficha']),
   body:has([data-print-sheet='member-registration-ficha']) {
     width: 8.5in !important;
