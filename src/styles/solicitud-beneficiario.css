@@ -50,24 +50,11 @@
   box-sizing: border-box;
 }
 
-.solicitud-beneficiario .corner {
-  position: absolute;
-  z-index: -1;
-  display: block;
-  width: 72mm;
-  height: 33mm;
-  pointer-events: none;
-}
-
-.solicitud-beneficiario .corner.top {
-  top: 0;
-  left: 0;
-}
-
-.solicitud-beneficiario .corner.bottom {
-  right: 0;
-  bottom: 0;
-  transform: rotate(180deg);
+/* Las 4 esquinas reutilizan las clases .ficha-oficial__corner definidas en
+   ficha-inscripcion.css; el contenido queda por encima de ellas. */
+.solicitud-beneficiario__content {
+  position: relative;
+  z-index: 1;
 }
 
 .solicitud-beneficiario .header {
@@ -92,7 +79,10 @@
 .solicitud-beneficiario .logo {
   display: block;
   width: 100%;
+  max-width: 88px;
   height: auto;
+  margin-left: auto;
+  object-fit: contain;
   mix-blend-mode: multiply;
 }
 

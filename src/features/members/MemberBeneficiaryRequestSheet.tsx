@@ -1,6 +1,6 @@
 import type { MemberDetail } from '@/features/members/api'
 
-const LOGO_SRC = '/assets/logo-agro-solicitud.png'
+const LOGO_SRC = '/assets/logo-agro.jpeg'
 const DEFAULT_PLACE = 'Vinces'
 const EMPTY_VALUE = '\u00A0'
 
@@ -65,23 +65,41 @@ export function MemberBeneficiaryRequestSheet({
       data-print-sheet="member-beneficiary-request"
       aria-label="Solicitud de Registro de Beneficiario - Caja de Ahorro Innovación del Agro"
     >
+      {/* Esquinas corporativas diagonales de la Ficha de Inscripción */}
       <svg
-        className="corner top"
-        viewBox="0 0 280 128"
+        className="ficha-oficial__corner ficha-oficial__corner--tl"
+        viewBox="0 0 104 104"
         aria-hidden="true"
       >
-        <path fill="#d97840" d="M0 31L92 0H280L0 128Z" />
-        <path fill="#a2a641" d="M0 0H74L0 39Z" />
+        <polygon points="0,0 104,0 0,104" fill="#D97A2B" />
+        <polygon points="0,0 68,0 0,68" fill="#7B8E32" />
       </svg>
       <svg
-        className="corner bottom"
-        viewBox="0 0 280 128"
+        className="ficha-oficial__corner ficha-oficial__corner--tr"
+        viewBox="0 0 64 64"
         aria-hidden="true"
       >
-        <path fill="#d97840" d="M0 31L92 0H280L0 128Z" />
-        <path fill="#a2a641" d="M0 0H74L0 39Z" />
+        <polygon points="64,0 64,64 0,0" fill="#D97A2B" />
+        <polygon points="64,0 64,42 22,0" fill="#7B8E32" />
+      </svg>
+      <svg
+        className="ficha-oficial__corner ficha-oficial__corner--bl"
+        viewBox="0 0 64 64"
+        aria-hidden="true"
+      >
+        <polygon points="0,64 0,0 64,64" fill="#D97A2B" />
+        <polygon points="0,64 0,22 42,64" fill="#7B8E32" />
+      </svg>
+      <svg
+        className="ficha-oficial__corner ficha-oficial__corner--br"
+        viewBox="0 0 104 104"
+        aria-hidden="true"
+      >
+        <polygon points="104,104 0,104 104,0" fill="#D97A2B" />
+        <polygon points="104,104 36,104 104,36" fill="#7B8E32" />
       </svg>
 
+      <div className="solicitud-beneficiario__content">
       <header className="header">
         <h1>
           SOLICITUD DE REGISTRO DE BENEFICIARIO DE LA
@@ -214,6 +232,7 @@ export function MemberBeneficiaryRequestSheet({
           <span className="print-value">{displayValue(socioPhone)}</span>
         </span>
       </section>
+      </div>
     </article>
   )
 }
