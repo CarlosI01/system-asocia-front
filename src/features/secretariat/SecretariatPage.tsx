@@ -42,7 +42,6 @@ import {
   Tabs,
   Textarea,
 } from '@/components/ui'
-import { useConfiguration } from '@/features/configuration/hooks'
 import {
   useAttendanceSheet,
   useCloseSecretariatMeeting,
@@ -247,7 +246,6 @@ function convocationDataFromMeeting(meeting: SecretariatMeeting): ConvocationShe
 function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: string) => void }) {
   const canManage = useAuthStore((state) => state.canAny(['meetings.create', 'governance.manage']))
   const meetings = useSecretariatMeetings()
-  const configuration = useConfiguration()
   const closeMeeting = useCloseSecretariatMeeting()
 
   const [formOpen, setFormOpen] = useState(false)
@@ -258,7 +256,6 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
   const [notice, setNotice] = useState<Notice>(null)
   const sheet = useAttendanceSheet(sheetMeetingId)
 
-  const configuredFine = configuration.data?.montoMultaInasistenciaReunion ?? '5.00'
   const list = meetings.data ?? []
 
   function openCreate() {
@@ -428,7 +425,6 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
       {formOpen ? (
         <ConvocationEditorModal
           meeting={editingMeeting}
-          configuredFineAmount={configuredFine}
           onClose={() => setFormOpen(false)}
           onSaved={(message) => {
             setFormOpen(false)

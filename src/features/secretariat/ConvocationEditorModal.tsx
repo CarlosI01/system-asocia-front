@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Lock, Plus, Printer, Save, Trash2 } from 'lucide-react'
+import { CalendarDays, Plus, Printer, Save, Trash2 } from 'lucide-react'
 import { Alert, Button, Field, FormGrid, Input, Modal, Select, Textarea } from '@/components/ui'
 import {
   useCreateSecretariatMeeting,
@@ -20,10 +20,21 @@ import {
   formatFixedPenultimateAgendaPoint,
   splitConvocationAgenda,
 } from '@/features/secretariat/convocatoriaDefaults'
-import { money, todayIso } from '@/lib/format'
+import { todayIso } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 
 type AgendaRow = { id: string; text: string }
+type SignerRole = 'PRESIDENTE' | 'GERENTE'
+
+function normalizeSignerRole(
+  value: string | null | undefined,
+  fallback: SignerRole,
+): SignerRole {
+  const normalized = (value ?? '').trim().toUpperCase()
+  if (normalized === 'GERENTE') return 'GERENTE'
+  if (normalized === 'PRESIDENTE') return 'PRESIDENTE'
+  return fallback
+}
 
 let agendaRowSequence = 0
 function newAgendaRow(text = ''): AgendaRow {
@@ -59,12 +70,10 @@ function initialAgendaState(meeting: SecretariatMeeting | null): {
 
 export function ConvocationEditorModal({
   meeting,
-  configuredFineAmount,
   onClose,
   onSaved,
 }: {
   meeting: SecretariatMeeting | null
-  configuredFineAmount: string
   onClose: () => void
   onSaved: (message: string) => void
 }) {
@@ -83,12 +92,13 @@ export function ConvocationEditorModal({
   const [ciudad, setCiudad] = useState(meeting?.issuedCity ?? 'Vinces')
   const [fechaEmision, setFechaEmision] = useState(meeting?.issuedDate ?? todayIso())
   const [firmante, setFirmante] = useState(meeting?.signerName ?? '')
-  const [cargoFirmante, setCargoFirmante] = useState(meeting?.signerRole ?? 'PRESIDENTE')
+  const [cargoFirmante, setCargoFirmante] = useState<SignerRole>(() =>
+    normalizeSignerRole(meeting?.signerRole, 'PRESIDENTE'),
+  )
   const [segundoFirmante, setSegundoFirmante] = useState(Boolean(meeting?.hasSecondSigner))
   const [firmante2, setFirmante2] = useState(meeting?.secondSignerName ?? '')
-  const [cargoFirmante2, setCargoFirmante2] = useState(meeting?.secondSignerRole ?? 'GERENTE')
-  const [montoMulta, setMontoMulta] = useState(
-    meeting?.fineAmount ?? configuredFineAmount,
+  const [cargoFirmante2, setCargoFirmante2] = useState<SignerRole>(() =>
+    normalizeSignerRole(meeting?.secondSignerRole, 'GERENTE'),
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -107,7 +117,7 @@ export function ConvocationEditorModal({
     ]
   }, [dynamicAgenda, closingRow, fecha])
 
-  const penultimateAgendaPoint = formatFixedPenultimateAgendaPoint(fecha)
+  const variableAgendaCount = dynamicAgenda.filter((row) => row.text.trim()).length
 
   const previewData: ConvocationSheetData = {
     type: tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria',
@@ -186,10 +196,6 @@ export function ConvocationEditorModal({
     if (agendaItems.length === 0) {
       next.agenda = 'Agrega al menos un punto en el orden del día.'
     }
-    const amount = Number(montoMulta)
-    if (montoMulta.trim() === '' || !Number.isFinite(amount) || amount < 0) {
-      next.montoMulta = 'Ingresa un monto válido (0 o mayor).'
-    }
 
     return next
   }
@@ -206,14 +212,12 @@ export function ConvocationEditorModal({
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
-    const amount = Number(montoMulta)
     const payload = {
       titulo: titulo.trim(),
       fecha,
       hora,
       tipo,
       type: tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria',
-      montoMulta: amount.toFixed(2),
       lugar: lugar.trim(),
       place: lugar.trim(),
       descripcion: meeting?.description ?? null,
@@ -377,12 +381,13 @@ export function ConvocationEditorModal({
                 Orden del día
               </p>
               <span className="text-[10.5px] text-[var(--muted-foreground)]">
-                {agendaItems.length} punto(s)
+                {variableAgendaCount} punto(s) variable(s)
               </span>
             </div>
             <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-              Los puntos se renumeran automáticamente (1.-, 2.-, …). El primer punto y el
-              penúltimo son fijos; cada punto nuevo se inserta antes de «{penultimateAgendaPoint}».
+              Agrega, edita o elimina los puntos variables. Los puntos fijos y la nota de
+              asistencia se incluyen automáticamente en la vista previa y en la impresión; la
+              numeración se actualiza sola.
             </p>
             {errors.agenda ? (
               <p className="text-[11.5px] font-medium text-[var(--destructive)]" role="alert">
@@ -390,20 +395,11 @@ export function ConvocationEditorModal({
               </p>
             ) : null}
             <div className="space-y-2">
-              <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2.5">
-                <span className="w-8 shrink-0 pt-0.5 text-[12px] font-bold tabular-nums text-[var(--primary)]">
-                  1.-
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--foreground)]">
-                    {FIXED_FIRST_AGENDA_POINT}
-                  </p>
-                  <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--muted-foreground)]">
-                    <Lock size={11} /> Punto fijo
-                  </span>
-                </div>
-              </div>
-
+              {dynamicAgenda.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2.5 text-[11.5px] text-[var(--muted-foreground)]">
+                  Aún no hay puntos variables. Usa «Agregar punto» para crear el primero.
+                </p>
+              ) : null}
               {dynamicAgenda.map((row, index) => {
                 const number = index + 2
                 return (
@@ -430,20 +426,6 @@ export function ConvocationEditorModal({
                   </div>
                 )
               })}
-
-              <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2.5">
-                <span className="w-8 shrink-0 pt-0.5 text-[12px] font-bold tabular-nums text-[var(--primary)]">
-                  {dynamicAgenda.length + 2}.-
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--foreground)]">
-                    {penultimateAgendaPoint}
-                  </p>
-                  <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--muted-foreground)]">
-                    <Lock size={11} /> Punto fijo
-                  </span>
-                </div>
-              </div>
 
               {closingRow ? (
                 <div className="flex items-start gap-2">
@@ -492,24 +474,6 @@ export function ConvocationEditorModal({
           </div>
 
           <div className="space-y-3 border-t border-[var(--border)] pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                Nota de asistencia
-              </p>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-                <Lock size={10} /> Texto fijo
-              </span>
-            </div>
-            <div className="rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--foreground)]">
-              {FIXED_ATTENDANCE_NOTE}
-            </div>
-            <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-              Texto de solo lectura. Se configura únicamente desde la constante
-              FIXED_ATTENDANCE_NOTE en convocatoriaDefaults.ts.
-            </p>
-          </div>
-
-          <div className="space-y-3 border-t border-[var(--border)] pt-4">
             <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
               Emisión
             </p>
@@ -555,12 +519,15 @@ export function ConvocationEditorModal({
                 />
               </Field>
               <Field label="Cargo" required error={errors.cargoFirmante}>
-                <Input
+                <Select
                   value={cargoFirmante}
-                  maxLength={120}
-                  placeholder="PRESIDENTE"
-                  onChange={(event) => setCargoFirmante(event.target.value)}
-                />
+                  onChange={(event) =>
+                    setCargoFirmante(event.target.value as SignerRole)
+                  }
+                >
+                  <option value="PRESIDENTE">Presidente</option>
+                  <option value="GERENTE">Gerente</option>
+                </Select>
               </Field>
             </FormGrid>
             <label className="flex items-center gap-2 text-[12px] font-semibold text-[#33463c]">
@@ -583,39 +550,20 @@ export function ConvocationEditorModal({
                   />
                 </Field>
                 <Field label="Cargo" required error={errors.cargoFirmante2}>
-                  <Input
+                  <Select
                     value={cargoFirmante2}
-                    maxLength={120}
-                    placeholder="GERENTE"
-                    onChange={(event) => setCargoFirmante2(event.target.value)}
-                  />
+                    onChange={(event) =>
+                      setCargoFirmante2(event.target.value as SignerRole)
+                    }
+                  >
+                    <option value="PRESIDENTE">Presidente</option>
+                    <option value="GERENTE">Gerente</option>
+                  </Select>
                 </Field>
               </FormGrid>
             ) : null}
           </div>
 
-          <div className="space-y-3 border-t border-[var(--border)] pt-4">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-              Asistencia y multa
-            </p>
-            <Field
-              label="Monto de multa aplicable (USD)"
-              required
-              error={errors.montoMulta}
-              hint={`Precargado desde Configuración -> Parámetros de la Caja (${money(
-                configuredFineAmount,
-              )}). Editable si la convocatoria tiene una multa especial.`}
-            >
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                value={montoMulta}
-                onChange={(event) => setMontoMulta(event.target.value)}
-              />
-            </Field>
-          </div>
         </div>
 
         <div className="convocatoria-editor-preview min-w-0">
