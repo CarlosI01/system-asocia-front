@@ -254,12 +254,6 @@ export default function MemberDetailPage() {
                   ['Número de documento', data.person.identityNumber ?? (data.person.identityLast4 ? `••••${data.person.identityLast4}` : '—')],
                   ['Nacimiento', data.person.birthDate ? dateOnly(data.person.birthDate) : '—'],
                   ['Miembro desde', dateOnly(data.member.joinedOn)],
-                  [
-                    'Socio patrocinador',
-                    data.member.recommendedBy
-                      ? `${data.member.recommendedBy.memberCode} · ${data.member.recommendedBy.name}`
-                      : 'Fundador (sin patrocinador)',
-                  ],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt className="text-[var(--muted-foreground)]">{label}</dt>

@@ -234,11 +234,6 @@ export const createMemberSchema = memberBaseSchema
       .regex(/^\d{10}$/, 'La cédula del beneficiario debe tener exactamente 10 dígitos numéricos.'),
     joinedOn: isoDateRequired,
     status: z.enum(memberStatusValues),
-    recommendedByMemberId: z
-      .string()
-      .uuid('Selecciona un socio activo del padrón.')
-      .optional()
-      .or(z.literal('')),
     initialContributionMethod: z.enum(['cash', 'bank_transfer']),
     initialContributionReference: optionalText(120),
   })
@@ -328,9 +323,6 @@ export function toMemberPayload(input: CreateMemberForm | UpdateMemberForm, isEd
     const createInput = input as CreateMemberForm
     payload.joinedOn = createInput.joinedOn
     payload.status = createInput.status
-    if (createInput.recommendedByMemberId?.trim()) {
-      payload.recommendedByMemberId = createInput.recommendedByMemberId.trim()
-    }
     payload.initialContributionMethod = createInput.initialContributionMethod
     payload.initialContributionReference =
       createInput.initialContributionReference?.trim() || undefined

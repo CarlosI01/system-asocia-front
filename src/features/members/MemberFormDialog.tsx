@@ -65,7 +65,6 @@ function createEmptyValues() {
     termsAccepted: false,
     joinedOn: todayLocalIso(),
     status: 'active' as MemberStatus,
-    recommendedByMemberId: '',
     initialContributionMethod: 'cash' as 'cash' | 'bank_transfer',
     initialContributionReference: '',
     reason: '',
@@ -118,24 +117,6 @@ export function MemberFormDialog({
   const authorizationText = configuration?.textoAutorizacionCaja?.trim() || DEFAULT_AUTHORIZATION_TEXT
   const termsText = configuration?.textoTerminosCondiciones?.trim() || DEFAULT_TERMS_TEXT
 
-  // Total de socios en la base (cualquier estado) para decidir si aplica el
-  // arranque del primer socio fundador sin patrocinador.
-  const allMembers = useMembers(
-    { page: 1, limit: 1, sort: 'memberCode:asc' },
-    open && !isEdit,
-  )
-  const isFounderBootstrap =
-    !isEdit && allMembers.isSuccess && allMembers.data.meta.total === 0
-  const requiresSponsor = !isEdit && !isFounderBootstrap
-
-  const activeMembers = useMembers(
-    { page: 1, limit: 100, status: 'active', sort: 'name:asc' },
-    open && !isEdit && !isFounderBootstrap,
-  )
-  const activeList = activeMembers.data?.data ?? []
-  const sponsorUnavailable =
-    requiresSponsor && activeMembers.isSuccess && activeList.length === 0
-
   const [createdAccess, setCreatedAccess] = useState<CreatedAccess | null>(null)
   const [createdMember, setCreatedMember] = useState<MemberDetail | null>(null)
   const [createdFichaOpen, setCreatedFichaOpen] = useState(false)
@@ -176,7 +157,6 @@ export function MemberFormDialog({
       termsAccepted: Boolean(member.member.termsAccepted),
       joinedOn: member.member.joinedOn,
       status: member.member.status,
-      recommendedByMemberId: member.member.recommendedByMemberId ?? '',
       initialContributionMethod: 'cash' as 'cash' | 'bank_transfer',
       initialContributionReference: '',
       reason: '',
@@ -206,10 +186,10 @@ export function MemberFormDialog({
       : [currentStatus, ...operational]
   }, [isEdit, member, statusLocked])
 
-  // El socio representante es un dato opcional e independiente de cualquier
-  // pregunta de asociación externa: el padrón se carga al abrir el formulario.
+  // Único campo de respaldo/vínculo: socio que lo(a) representa (opcional).
+  // El selector solo muestra socios en estado activo y el guardado no lo exige.
   const representativeMembers = useMembers(
-    { page: 1, limit: 100, sort: 'name:asc' },
+    { page: 1, limit: 100, status: 'active', sort: 'name:asc' },
     open,
   )
   const representativeList = representativeMembers.data?.data ?? []
@@ -293,16 +273,6 @@ export function MemberFormDialog({
     }
     const parsed = form.validate()
     if (!parsed) return
-
-    const sponsorId =
-      'recommendedByMemberId' in parsed ? parsed.recommendedByMemberId : undefined
-    if (requiresSponsor && !sponsorId) {
-      form.setErrors({
-        recommendedByMemberId:
-          'Selecciona al socio activo que patrocina o respalda a este nuevo integrante.',
-      })
-      return
-    }
 
     if (pdfFile) {
       const pdfError = validateCedulaPdfFile(pdfFile)
@@ -452,15 +422,10 @@ export function MemberFormDialog({
       >
         <div className="space-y-5">
           {localError ? <Alert tone="error">{localError}</Alert> : null}
-          {!isEdit && activeMembers.isError ? (
+          {representativeMembers.isError ? (
             <Alert tone="error">
-              No se pudo cargar el padrón de socios activos para elegir al socio patrocinador.
-            </Alert>
-          ) : null}
-          {sponsorUnavailable ? (
-            <Alert tone="warning" title="Sin socios activos disponibles">
-              No existen socios activos para seleccionar como patrocinador. Activa un socio del
-              padrón antes de registrar un nuevo integrante.
+              No se pudo cargar el padrón de socios activos para elegir al socio que lo(a)
+              representa.
             </Alert>
           ) : null}
 
@@ -700,19 +665,6 @@ export function MemberFormDialog({
                 </Select>
               </Field>
             </FormGrid>
-
-            {isEdit ? (
-              <Field label="Socio patrocinador / referente">
-                <Input
-                  disabled
-                  value={
-                    member?.member.recommendedBy
-                      ? `${member.member.recommendedBy.memberCode} · ${member.member.recommendedBy.name}`
-                      : 'Fundador (sin patrocinador)'
-                  }
-                />
-              </Field>
-            ) : null}
           </section>
 
           {/* 2. Información complementaria de asociación */}
@@ -721,51 +673,14 @@ export function MemberFormDialog({
               2. Información complementaria de asociación
             </p>
 
-            {!isEdit ? (
-              <FormGrid cols={1}>
-                <Field
-                  label="Socio patrocinador / referente"
-                  required={requiresSponsor}
-                  error={form.errors.recommendedByMemberId}
-                  hint={
-                    allMembers.isPending || activeMembers.isPending
-                      ? 'Cargando socios activos…'
-                      : isFounderBootstrap
-                        ? 'No existen socios en la base: este alta corresponde al socio fundador y no requiere patrocinador.'
-                        : requiresSponsor
-                          ? 'Solo se muestran socios en estado activo. El patrocinador respalda el ingreso del nuevo socio.'
-                          : undefined
-                  }
-                >
-                  <SearchableMemberSelect
-                    members={activeList}
-                    value={form.values.recommendedByMemberId}
-                    onChange={(memberId) => form.setValue('recommendedByMemberId', memberId)}
-                    placeholder={
-                      isFounderBootstrap
-                        ? 'Socio fundador (sin patrocinador)'
-                        : 'Buscar por nombre o código AS-###'
-                    }
-                    disabled={
-                      isFounderBootstrap ||
-                      allMembers.isPending ||
-                      activeMembers.isPending ||
-                      activeList.length === 0
-                    }
-                    ariaLabel="Socio patrocinador o referente"
-                  />
-                </Field>
-              </FormGrid>
-            ) : null}
-
             <div className="space-y-3 rounded-xl border border-[#d6e7dd] bg-[#f7fbf8] p-3.5">
               <Field
                 label="Socio que lo(a) representa (opcional)"
                 error={form.errors.representedByMemberId}
                 hint={
                   representativeMembers.isPending
-                    ? 'Cargando socios del padrón…'
-                    : 'Dato opcional. Busca y selecciona al socio existente que lo(a) representa; si no aplica, puedes dejarlo vacío.'
+                    ? 'Cargando socios activos del padrón…'
+                    : 'Dato opcional. Solo se muestran socios en estado activo; si no aplica, puedes dejarlo vacío.'
                 }
               >
                 <SearchableMemberSelect

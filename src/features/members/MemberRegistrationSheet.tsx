@@ -307,14 +307,6 @@ export function MemberRegistrationSheet({
         <FichaSection number="2" title="Información complementaria de asociación">
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <FichaField
-              label="Socio patrocinador / referente"
-              value={
-                data.member.recommendedBy
-                  ? `${data.member.recommendedBy.memberCode} · ${data.member.recommendedBy.name}`
-                  : 'Fundador (sin patrocinador)'
-              }
-            />
-            <FichaField
               label="Socio que lo(a) representa"
               value={rep ? `${rep.memberCode} · ${rep.name}` : null}
             />
