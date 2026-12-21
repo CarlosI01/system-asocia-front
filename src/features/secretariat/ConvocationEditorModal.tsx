@@ -78,7 +78,6 @@ export function ConvocationEditorModal({
   onSaved: (message: string) => void
 }) {
   const isEdit = Boolean(meeting)
-  const [titulo, setTitulo] = useState(meeting?.title ?? 'Asamblea General Ordinaria')
   const [tipo, setTipo] = useState<SecretariatMeetingType>(meeting?.tipo ?? 'ORDINARIA')
   const [caracter, setCaracter] = useState(meeting?.nature ?? 'OBLIGATORIO')
   const [fecha, setFecha] = useState(meeting?.fecha ?? '')
@@ -105,6 +104,8 @@ export function ConvocationEditorModal({
   const create = useCreateSecretariatMeeting()
   const update = useUpdateSecretariatMeeting()
   const saving = create.isPending || update.isPending
+  const tipoLabel = tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria'
+  const generatedTitle = `Asamblea General ${tipoLabel}`
 
   const agendaItems = useMemo(() => {
     const dynamic = dynamicAgenda.map((row) => row.text.trim()).filter(Boolean)
@@ -120,7 +121,7 @@ export function ConvocationEditorModal({
   const variableAgendaCount = dynamicAgenda.filter((row) => row.text.trim()).length
 
   const previewData: ConvocationSheetData = {
-    type: tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria',
+    type: tipoLabel,
     nature: caracter,
     fecha,
     hora,
@@ -163,9 +164,6 @@ export function ConvocationEditorModal({
   function validate(): Record<string, string> {
     const next: Record<string, string> = {}
 
-    if (titulo.trim().length < 3) {
-      next.titulo = 'Ingresa el título o motivo de la convocatoria.'
-    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
       next.fecha = 'Selecciona la fecha de la asamblea.'
     }
@@ -213,11 +211,11 @@ export function ConvocationEditorModal({
     if (Object.keys(next).length > 0) return
 
     const payload = {
-      titulo: titulo.trim(),
+      titulo: generatedTitle,
       fecha,
       hora,
       tipo,
-      type: tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria',
+      type: tipoLabel,
       lugar: lugar.trim(),
       place: lugar.trim(),
       descripcion: meeting?.description ?? null,
@@ -300,15 +298,6 @@ export function ConvocationEditorModal({
             <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
               Datos de la asamblea
             </p>
-
-            <Field label="Título o motivo" required error={errors.titulo}>
-              <Input
-                value={titulo}
-                maxLength={180}
-                placeholder="Asamblea General Ordinaria…"
-                onChange={(event) => setTitulo(event.target.value)}
-              />
-            </Field>
 
             <FormGrid cols={2}>
               <Field label="Tipo de asamblea" required>
