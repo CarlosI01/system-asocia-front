@@ -28,12 +28,13 @@
 
   position: relative;
   flex: 0 0 auto;
-  width: 8.5in;
+  width: 8.5in !important;
+  max-width: 8.5in !important;
   height: 10.95in;
   overflow: hidden;
-  box-sizing: border-box;
-  margin: 0 auto;
-  padding: 0.44in 0.62in 0.5in;
+  box-sizing: border-box !important;
+  margin: 0 auto !important;
+  padding: 0.44in 0.75in 0.5in;
   isolation: isolate;
   background: var(--sol-papel);
   color: var(--sol-tinta);
@@ -47,27 +48,50 @@
 .solicitud-beneficiario *,
 .solicitud-beneficiario *::before,
 .solicitud-beneficiario *::after {
-  box-sizing: border-box;
+  box-sizing: border-box !important;
 }
 
 /* Las 4 esquinas reutilizan las clases .ficha-oficial__corner definidas en
-   ficha-inscripcion.css; el contenido queda por encima de ellas. */
+   ficha-inscripcion.css; el contenido queda por encima de ellas y centrado
+   dentro del área interior con márgenes laterales simétricos. */
 .solicitud-beneficiario__content {
   position: relative;
   z-index: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.solicitud-beneficiario .header,
+.solicitud-beneficiario .date,
+.solicitud-beneficiario .address,
+.solicitud-beneficiario .salute,
+.solicitud-beneficiario .letter,
+.solicitud-beneficiario .closing,
+.solicitud-beneficiario .regards,
+.solicitud-beneficiario .signature {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .solicitud-beneficiario .header {
   display: grid;
-  grid-template-columns: 1fr 36mm;
+  grid-template-columns: minmax(0, 1fr) 36mm;
   gap: 5mm;
   align-items: center;
   min-height: 22mm;
+  margin: 0;
   padding: 0 0 3.5mm;
   border-bottom: 1mm solid var(--sol-verde);
 }
 
 .solicitud-beneficiario .header h1 {
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   font-size: 14pt;
   font-weight: 700;
@@ -79,9 +103,9 @@
 .solicitud-beneficiario .logo {
   display: block;
   width: 100%;
-  max-width: 88px;
+  max-width: min(88px, 100%);
   height: auto;
-  margin-left: auto;
+  margin: 0 0 0 auto;
   object-fit: contain;
   mix-blend-mode: multiply;
 }
@@ -104,6 +128,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-width: 100%;
   text-align: center;
   line-height: 1.2;
 }
@@ -114,23 +139,23 @@
 }
 
 .solicitud-beneficiario .datepart.place {
-  width: 29mm;
+  width: min(29mm, 100%);
 }
 
 .solicitud-beneficiario .datepart.day {
-  width: 12mm;
+  width: min(12mm, 100%);
 }
 
 .solicitud-beneficiario .datepart.month {
-  width: 27mm;
+  width: min(27mm, 100%);
 }
 
 .solicitud-beneficiario .datepart.year {
-  width: 17mm;
+  width: min(17mm, 100%);
 }
 
 .solicitud-beneficiario .address {
-  margin-bottom: 4.5mm;
+  margin: 0 0 4.5mm;
   line-height: 1.26;
 }
 
@@ -146,6 +171,7 @@
   margin: 0 0 5mm;
   line-height: 1.7;
   text-align: justify;
+  overflow-wrap: break-word;
 }
 
 .solicitud-beneficiario .letter p {
@@ -173,6 +199,7 @@
 .solicitud-beneficiario .print-value {
   display: block;
   min-height: 1.3em;
+  max-width: 100%;
   padding: 0 2px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -188,27 +215,33 @@
 }
 
 .solicitud-beneficiario .w-name {
-  width: 94mm;
+  width: min(94mm, 100%);
+  max-width: 100%;
 }
 
 .solicitud-beneficiario .w-id {
-  width: 37mm;
+  width: min(37mm, 100%);
+  max-width: 100%;
 }
 
 .solicitud-beneficiario .w-code {
-  width: 23mm;
+  width: min(23mm, 100%);
+  max-width: 100%;
 }
 
 .solicitud-beneficiario .w-benef {
-  width: 92mm;
+  width: min(92mm, 100%);
+  max-width: 100%;
 }
 
 .solicitud-beneficiario .w-relation {
-  width: 49mm;
+  width: min(49mm, 100%);
+  max-width: 100%;
 }
 
 .solicitud-beneficiario .w-phone {
-  width: 34mm;
+  width: min(34mm, 100%);
+  max-width: 100%;
 }
 
 /* Bloque de firma con espacio libre para la firma manuscrita */
@@ -218,8 +251,8 @@
   align-items: end;
   column-gap: 4mm;
   row-gap: 2.5mm;
-  max-width: 150mm;
-  margin-top: 9mm;
+  max-width: min(150mm, 100%);
+  margin: 9mm 0 0;
 }
 
 .solicitud-beneficiario .signature label,
@@ -325,7 +358,7 @@
     max-width: 8.5in !important;
     height: 10.95in !important;
     max-height: 10.95in !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     padding: 0 !important;
     overflow: hidden !important;
     border: 0 !important;
@@ -337,17 +370,17 @@
     display: none !important;
   }
 
-  [data-print-sheet='member-beneficiary-request'] {
+  .solicitud-beneficiario[data-print-sheet='member-beneficiary-request'] {
     position: relative !important;
     display: block !important;
     width: 8.5in !important;
-    max-width: none !important;
-    min-width: 8.5in !important;
+    max-width: 8.5in !important;
+    min-width: 0 !important;
     height: 10.95in !important;
     max-height: 10.95in !important;
     min-height: 10.95in !important;
-    margin: 0 !important;
-    padding: 0.44in 0.62in 0.5in !important;
+    margin: 0 auto !important;
+    padding: 0.44in 0.75in 0.5in !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
     border: 0 !important;
@@ -357,6 +390,28 @@
     break-after: avoid !important;
     page-break-after: avoid !important;
     page: solicitud-beneficiario-letter;
+  }
+
+  .solicitud-beneficiario__content {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
+  }
+
+  .solicitud-beneficiario .header,
+  .solicitud-beneficiario .date,
+  .solicitud-beneficiario .address,
+  .solicitud-beneficiario .salute,
+  .solicitud-beneficiario .letter,
+  .solicitud-beneficiario .closing,
+  .solicitud-beneficiario .regards,
+  .solicitud-beneficiario .field {
+    max-width: 100% !important;
+  }
+
+  .solicitud-beneficiario .signature {
+    max-width: min(150mm, 100%) !important;
   }
 
   .solicitud-beneficiario,
