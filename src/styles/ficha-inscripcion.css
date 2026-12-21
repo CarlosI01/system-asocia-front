@@ -442,13 +442,19 @@
 @media print {
   html,
   body {
+    width: 8.5in !important;
+    max-width: 8.5in !important;
+    height: 11in !important;
+    max-height: 11in !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: hidden !important;
   }
 
   html:has([data-print-sheet='member-registration-ficha']),
   body:has([data-print-sheet='member-registration-ficha']) {
     width: 8.5in !important;
+    max-width: 8.5in !important;
     height: 11in !important;
     max-height: 11in !important;
     margin: 0 !important;
@@ -487,8 +493,10 @@
     display: block !important;
     width: 8.5in !important;
     max-width: none !important;
-    max-height: none !important;
+    height: 11in !important;
+    max-height: 11in !important;
     margin: 0 !important;
+    padding: 0 !important;
     overflow: hidden !important;
     border: 0 !important;
     border-radius: 0 !important;
@@ -514,7 +522,7 @@
     display: block !important;
     width: 8.5in !important;
     height: 11in !important;
-    max-height: none !important;
+    max-height: 11in !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -523,7 +531,9 @@
   .ficha-preview-scroll {
     display: block !important;
     width: 8.5in !important;
+    max-width: 8.5in !important;
     height: 11in !important;
+    max-height: 11in !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -540,19 +550,51 @@
     position: static !important;
     display: block !important;
     width: 8.5in !important;
-    height: 11in !important;
     max-width: none !important;
-    max-height: none !important;
+    height: 11in !important;
+    max-height: 11in !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     transform: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
     break-inside: avoid !important;
     break-after: avoid !important;
     page-break-after: avoid !important;
     page: ficha-inscripcion-letter;
+  }
+
+  /* .ficha-oficial es la .page-sheet de la ficha: cubre de borde a borde
+     la hoja US Letter y mantiene las esquinas SVG pegadas a los bordes. */
+  .ficha-oficial {
+    position: relative !important;
+    display: block !important;
+    width: 8.5in !important;
+    max-width: none !important;
+    min-width: 8.5in !important;
+    height: 11in !important;
+    max-height: 11in !important;
+    min-height: 11in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+  }
+
+  /* El margen visual vive solo en el contenido interno de la hoja. */
+  .ficha-oficial__content {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0.36in 0.6in 0.38in !important;
+    box-sizing: border-box !important;
   }
 
   .ficha-oficial,
