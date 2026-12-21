@@ -33,15 +33,21 @@ function FichaField({
   value,
   span,
   wrap = false,
+  hideLine = false,
 }: {
   label: string
   value: FichaValue
   span: 3 | 4 | 5 | 6 | 7 | 8 | 12
   wrap?: boolean
+  hideLine?: boolean
 }) {
   const display = clean(value)
   return (
-    <div className={`ficha-oficial__field ficha-oficial__field--${span}`}>
+    <div
+      className={`ficha-oficial__field ficha-oficial__field--${span}${
+        hideLine ? ' ficha-oficial__field--no-line' : ''
+      }`}
+    >
       <span className="ficha-oficial__label">{label}</span>
       <span
         className={`ficha-oficial__value${wrap ? ' ficha-oficial__value--wrap' : ''}${
@@ -154,10 +160,6 @@ export function MemberRegistrationFicha({
             <h1 className="ficha-oficial__title">FICHA DE INSCRIPCIÓN</h1>
             <p className="ficha-oficial__subtitle">Innovación del Agro</p>
           </div>
-          <div className="ficha-oficial__meta">
-            <span className="ficha-oficial__meta-label">Código de socio</span>
-            <strong className="ficha-oficial__meta-value">{data.member.memberCode}</strong>
-          </div>
         </header>
 
         <div className="ficha-oficial__body">
@@ -204,6 +206,7 @@ export function MemberRegistrationFicha({
                 label="Nombres y Apellidos del socio que lo(a) representa"
                 value={representativeName}
                 span={7}
+                hideLine
               />
               <FichaField
                 label="No. Cédula del socio que lo(a) representa"

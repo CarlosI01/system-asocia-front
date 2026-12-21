@@ -115,6 +115,8 @@
 .ficha-oficial__title-block {
   flex: 1;
   min-width: 0;
+  /* Mantiene el título centrado respecto al logo del encabezado. */
+  padding-right: 110px;
   text-align: center;
 }
 
@@ -146,38 +148,6 @@
   font-style: italic;
   letter-spacing: 0.4px;
   line-height: 1.2;
-}
-
-.ficha-oficial__meta {
-  flex: 0 0 96px;
-  width: 96px;
-  padding: 7px 8px;
-  border: 1px solid #c9d2bb;
-  border-left: 3px solid #d97a2b;
-  border-radius: 4px;
-  background: #f8faf4;
-  text-align: right;
-}
-
-.ficha-oficial__meta-label {
-  display: block;
-  color: #667153;
-  font-size: 6.8pt;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  line-height: 1.25;
-  text-transform: uppercase;
-}
-
-.ficha-oficial__meta-value {
-  display: block;
-  margin-top: 3px;
-  color: #2f3b1c;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 12pt;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  line-height: 1.15;
 }
 
 /* Cuerpo y secciones */
@@ -292,6 +262,10 @@
 
 .ficha-oficial__value.is-empty {
   color: transparent;
+}
+
+.ficha-oficial__field--no-line .ficha-oficial__value {
+  border-bottom-color: transparent;
 }
 
 /* Información complementaria */
