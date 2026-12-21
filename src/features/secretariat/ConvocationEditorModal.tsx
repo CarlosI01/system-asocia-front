@@ -17,7 +17,7 @@ import {
   DEFAULT_CLOSING_AGENDA_POINT,
   FIXED_ATTENDANCE_NOTE,
   FIXED_FIRST_AGENDA_POINT,
-  FIXED_PENULTIMATE_AGENDA_POINT,
+  formatFixedPenultimateAgendaPoint,
   splitConvocationAgenda,
 } from '@/features/secretariat/convocatoriaDefaults'
 import { money, todayIso } from '@/lib/format'
@@ -102,10 +102,12 @@ export function ConvocationEditorModal({
     return [
       FIXED_FIRST_AGENDA_POINT,
       ...dynamic,
-      FIXED_PENULTIMATE_AGENDA_POINT,
+      formatFixedPenultimateAgendaPoint(fecha),
       ...(closing ? [closing] : []),
     ]
-  }, [dynamicAgenda, closingRow])
+  }, [dynamicAgenda, closingRow, fecha])
+
+  const penultimateAgendaPoint = formatFixedPenultimateAgendaPoint(fecha)
 
   const previewData: ConvocationSheetData = {
     type: tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria',
@@ -380,8 +382,7 @@ export function ConvocationEditorModal({
             </div>
             <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
               Los puntos se renumeran automáticamente (1.-, 2.-, …). El primer punto y el
-              penúltimo son fijos; cada punto nuevo se inserta antes de «
-              {FIXED_PENULTIMATE_AGENDA_POINT}».
+              penúltimo son fijos; cada punto nuevo se inserta antes de «{penultimateAgendaPoint}».
             </p>
             {errors.agenda ? (
               <p className="text-[11.5px] font-medium text-[var(--destructive)]" role="alert">
@@ -436,7 +437,7 @@ export function ConvocationEditorModal({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--foreground)]">
-                    {FIXED_PENULTIMATE_AGENDA_POINT}
+                    {penultimateAgendaPoint}
                   </p>
                   <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--muted-foreground)]">
                     <Lock size={11} /> Punto fijo

@@ -10,16 +10,49 @@ export const FIXED_ATTENDANCE_NOTE =
 export const FIXED_FIRST_AGENDA_POINT = 'Constatación del quórum reglamentario.'
 
 /** Texto provisional editable desde esta constante. */
-export const FIXED_PENULTIMATE_AGENDA_POINT = 'Varios / Asuntos generales.'
+export const FIXED_PENULTIMATE_AGENDA_POINT = 'Lectura y Aprobación del acta.'
 
 export const DEFAULT_CLOSING_AGENDA_POINT = 'Clausura.'
+
+const LEGACY_PENULTIMATE_AGENDA_POINT = 'Varios / Asuntos generales.'
 
 function normalizePoint(value: string): string {
   return value.trim().replace(/\s+/g, ' ')
 }
 
 function comparablePoint(value: string): string {
-  return normalizePoint(value).toLocaleLowerCase('es-EC')
+  return normalizePoint(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es-EC')
+}
+
+export function formatConvocationMeetingDate(value: string | null | undefined): string {
+  const raw = (value ?? '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return ''
+  const [year, month, day] = raw.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('es-EC', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
+}
+
+export function formatFixedPenultimateAgendaPoint(
+  meetingDate?: string | null,
+): string {
+  const base = FIXED_PENULTIMATE_AGENDA_POINT.trim().replace(/\.+$/, '')
+  const date = formatConvocationMeetingDate(meetingDate)
+  return date ? `${base} del ${date}.` : `${base}.`
+}
+
+function isFixedPenultimatePoint(value: string): boolean {
+  const key = comparablePoint(value)
+  const baseKey = comparablePoint(FIXED_PENULTIMATE_AGENDA_POINT.replace(/\.+$/, ''))
+  const legacyKey = comparablePoint(LEGACY_PENULTIMATE_AGENDA_POINT)
+  return key === baseKey || key.startsWith(`${baseKey} del `) || key === legacyKey
 }
 
 export function isClosingAgendaPoint(value: string): boolean {
@@ -33,14 +66,13 @@ export function splitConvocationAgenda(items: readonly string[] | null | undefin
   const dynamic: string[] = []
   let closing: string | null = null
   const firstKey = comparablePoint(FIXED_FIRST_AGENDA_POINT)
-  const penultimateKey = comparablePoint(FIXED_PENULTIMATE_AGENDA_POINT)
 
   for (const raw of items ?? []) {
     const item = normalizePoint(raw)
     if (!item) continue
 
     const key = comparablePoint(item)
-    if (key === firstKey || key === penultimateKey) continue
+    if (key === firstKey || isFixedPenultimatePoint(item)) continue
     if (isClosingAgendaPoint(item)) {
       closing = DEFAULT_CLOSING_AGENDA_POINT
       continue
@@ -53,14 +85,17 @@ export function splitConvocationAgenda(items: readonly string[] | null | undefin
 
 /**
  * Garantiza el orden oficial:
- * [1] punto fijo inicial -> puntos dinámicos -> penúltimo fijo -> Clausura opcional.
+ * [1] punto fijo inicial -> puntos dinámicos -> penúltimo fijo con fecha -> Clausura opcional.
  */
-export function normalizeConvocationAgenda(items: readonly string[] | null | undefined): string[] {
+export function normalizeConvocationAgenda(
+  items: readonly string[] | null | undefined,
+  meetingDate?: string | null,
+): string[] {
   const { dynamic, closing } = splitConvocationAgenda(items)
   return [
     FIXED_FIRST_AGENDA_POINT,
     ...dynamic,
-    FIXED_PENULTIMATE_AGENDA_POINT,
+    formatFixedPenultimateAgendaPoint(meetingDate),
     ...(closing ? [closing] : []),
   ]
 }

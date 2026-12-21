@@ -64,7 +64,7 @@ function buildLocation(data: ConvocationSheetData): string {
 export function ConvocationSheet({ data }: { data: ConvocationSheetData }) {
   const typeLabel = clean(data.type) || 'Ordinaria'
   const nature = clean(data.nature)
-  const agendaItems = normalizeConvocationAgenda(data.agendaItems)
+  const agendaItems = normalizeConvocationAgenda(data.agendaItems, data.fecha)
   const note = FIXED_ATTENDANCE_NOTE
   const issuedCity = clean(data.issuedCity)
   const issuedDate = dateText(data.issuedDate)
