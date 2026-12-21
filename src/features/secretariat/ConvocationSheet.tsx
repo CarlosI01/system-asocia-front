@@ -1,3 +1,8 @@
+import {
+  FIXED_ATTENDANCE_NOTE,
+  normalizeConvocationAgenda,
+} from '@/features/secretariat/convocatoriaDefaults'
+
 const LOGO_SRC = '/assets/logo-agro.jpeg'
 const INSTITUTION = 'CAJA DE AHORRO INNOVACIÓN DEL AGRO'
 
@@ -59,8 +64,8 @@ function buildLocation(data: ConvocationSheetData): string {
 export function ConvocationSheet({ data }: { data: ConvocationSheetData }) {
   const typeLabel = clean(data.type) || 'Ordinaria'
   const nature = clean(data.nature)
-  const agendaItems = data.agendaItems.map((item) => item.trim()).filter(Boolean)
-  const note = clean(data.attendanceNote)
+  const agendaItems = normalizeConvocationAgenda(data.agendaItems)
+  const note = FIXED_ATTENDANCE_NOTE
   const issuedCity = clean(data.issuedCity)
   const issuedDate = dateText(data.issuedDate)
   const issuedLine = [issuedCity, issuedDate].filter(Boolean).join(', ')
@@ -141,12 +146,10 @@ export function ConvocationSheet({ data }: { data: ConvocationSheetData }) {
           ))}
         </ol>
 
-        {note ? (
-          <div className="convocatoria-oficial__note-block">
-            <p className="convocatoria-oficial__note-title">Nota:</p>
-            <p className="convocatoria-oficial__note">{note}</p>
-          </div>
-        ) : null}
+        <div className="convocatoria-oficial__note-block">
+          <p className="convocatoria-oficial__note-title">Nota:</p>
+          <p className="convocatoria-oficial__note">{note}</p>
+        </div>
 
         {issuedLine ? <p className="convocatoria-oficial__issued">{issuedLine}</p> : null}
 

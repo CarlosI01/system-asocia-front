@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Plus, Printer, Save, Trash2 } from 'lucide-react'
+import { CalendarDays, Lock, Plus, Printer, Save, Trash2 } from 'lucide-react'
 import { Alert, Button, Field, FormGrid, Input, Modal, Select, Textarea } from '@/components/ui'
 import {
   useCreateSecretariatMeeting,
@@ -13,11 +13,15 @@ import {
   ConvocationSheet,
   type ConvocationSheetData,
 } from '@/features/secretariat/ConvocationSheet'
+import {
+  DEFAULT_CLOSING_AGENDA_POINT,
+  FIXED_ATTENDANCE_NOTE,
+  FIXED_FIRST_AGENDA_POINT,
+  FIXED_PENULTIMATE_AGENDA_POINT,
+  splitConvocationAgenda,
+} from '@/features/secretariat/convocatoriaDefaults'
 import { money, todayIso } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
-
-const DEFAULT_ATTENDANCE_NOTE =
-  'Por tratarse de puntos de extrema importancia se solicita puntual asistencia, la sesión se instalará transcurridos 30 minutos de la hora señalada, con los socios presentes.'
 
 type AgendaRow = { id: string; text: string }
 
@@ -27,18 +31,30 @@ function newAgendaRow(text = ''): AgendaRow {
   return { id: `agenda-${Date.now()}-${agendaRowSequence}`, text }
 }
 
-function initialAgenda(meeting: SecretariatMeeting | null): AgendaRow[] {
-  if (meeting) {
-    const existing = (meeting.agendaItems ?? []).filter((item) => item.trim().length > 0)
-    if (existing.length > 0) return existing.map((item) => newAgendaRow(item))
-    const description = meeting.description?.trim()
-    if (description) return [newAgendaRow(description)]
+function initialAgendaState(meeting: SecretariatMeeting | null): {
+  dynamic: AgendaRow[]
+  closing: AgendaRow | null
+} {
+  if (!meeting) {
+    return { dynamic: [], closing: newAgendaRow(DEFAULT_CLOSING_AGENDA_POINT) }
   }
-  return [newAgendaRow('Constatación del quórum reglamentario.'), newAgendaRow('Clausura.')]
-}
 
-function isClausura(text: string): boolean {
-  return /^\s*clausura\.?\s*$/i.test(text)
+  const raw = meeting.agendaItems?.length
+    ? meeting.agendaItems
+    : meeting.description?.trim()
+      ? [meeting.description.trim()]
+      : []
+  const split = splitConvocationAgenda(raw)
+
+  return {
+    dynamic: split.dynamic.map((item) => newAgendaRow(item)),
+    closing:
+      split.closing !== null
+        ? newAgendaRow(split.closing)
+        : raw.length === 0
+          ? newAgendaRow(DEFAULT_CLOSING_AGENDA_POINT)
+          : null,
+  }
 }
 
 export function ConvocationEditorModal({
@@ -61,8 +77,9 @@ export function ConvocationEditorModal({
   const [lugar, setLugar] = useState(meeting?.place ?? meeting?.location ?? '')
   const [direccion, setDireccion] = useState(meeting?.address ?? '')
   const [referencia, setReferencia] = useState(meeting?.reference ?? '')
-  const [agenda, setAgenda] = useState<AgendaRow[]>(() => initialAgenda(meeting))
-  const [nota, setNota] = useState(meeting?.attendanceNote ?? DEFAULT_ATTENDANCE_NOTE)
+  const [initialAgenda] = useState(() => initialAgendaState(meeting))
+  const [dynamicAgenda, setDynamicAgenda] = useState<AgendaRow[]>(initialAgenda.dynamic)
+  const [closingRow, setClosingRow] = useState<AgendaRow | null>(initialAgenda.closing)
   const [ciudad, setCiudad] = useState(meeting?.issuedCity ?? 'Vinces')
   const [fechaEmision, setFechaEmision] = useState(meeting?.issuedDate ?? todayIso())
   const [firmante, setFirmante] = useState(meeting?.signerName ?? '')
@@ -79,10 +96,16 @@ export function ConvocationEditorModal({
   const update = useUpdateSecretariatMeeting()
   const saving = create.isPending || update.isPending
 
-  const agendaItems = useMemo(
-    () => agenda.map((row) => row.text.trim()).filter(Boolean),
-    [agenda],
-  )
+  const agendaItems = useMemo(() => {
+    const dynamic = dynamicAgenda.map((row) => row.text.trim()).filter(Boolean)
+    const closing = closingRow?.text.trim()
+    return [
+      FIXED_FIRST_AGENDA_POINT,
+      ...dynamic,
+      FIXED_PENULTIMATE_AGENDA_POINT,
+      ...(closing ? [closing] : []),
+    ]
+  }, [dynamicAgenda, closingRow])
 
   const previewData: ConvocationSheetData = {
     type: tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria',
@@ -93,7 +116,7 @@ export function ConvocationEditorModal({
     address: direccion,
     reference: referencia,
     agendaItems,
-    attendanceNote: nota,
+    attendanceNote: FIXED_ATTENDANCE_NOTE,
     issuedCity: ciudad,
     issuedDate: fechaEmision,
     signerName: firmante,
@@ -106,14 +129,7 @@ export function ConvocationEditorModal({
   const issuedAfterMeeting = Boolean(fecha && fechaEmision && fechaEmision > fecha)
 
   function addAgendaRow() {
-    setAgenda((current) => {
-      const row = newAgendaRow('')
-      const last = current[current.length - 1]
-      if (last && isClausura(last.text)) {
-        return [...current.slice(0, -1), row, last]
-      }
-      return [...current, row]
-    })
+    setDynamicAgenda((current) => [...current, newAgendaRow('')])
     setErrors((current) => {
       if (!current.agenda) return current
       const next = { ...current }
@@ -123,11 +139,13 @@ export function ConvocationEditorModal({
   }
 
   function updateAgendaRow(id: string, text: string) {
-    setAgenda((current) => current.map((row) => (row.id === id ? { ...row, text } : row)))
+    setDynamicAgenda((current) =>
+      current.map((row) => (row.id === id ? { ...row, text } : row)),
+    )
   }
 
   function removeAgendaRow(id: string) {
-    setAgenda((current) => current.filter((row) => row.id !== id))
+    setDynamicAgenda((current) => current.filter((row) => row.id !== id))
   }
 
   function validate(): Record<string, string> {
@@ -201,7 +219,7 @@ export function ConvocationEditorModal({
       address: direccion.trim() || null,
       reference: referencia.trim() || null,
       agendaItems,
-      attendanceNote: nota.trim() || null,
+      attendanceNote: FIXED_ATTENDANCE_NOTE,
       issuedCity: ciudad.trim(),
       issuedDate: fechaEmision,
       signerName: firmante.trim(),
@@ -361,8 +379,9 @@ export function ConvocationEditorModal({
               </span>
             </div>
             <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-              Los puntos se renumeran automáticamente (1.-, 2.-, …). Al agregar un punto nuevo se
-              inserta antes de «Clausura.» si existe.
+              Los puntos se renumeran automáticamente (1.-, 2.-, …). El primer punto y el
+              penúltimo son fijos; cada punto nuevo se inserta antes de «
+              {FIXED_PENULTIMATE_AGENDA_POINT}».
             </p>
             {errors.agenda ? (
               <p className="text-[11.5px] font-medium text-[var(--destructive)]" role="alert">
@@ -370,34 +389,96 @@ export function ConvocationEditorModal({
               </p>
             ) : null}
             <div className="space-y-2">
-              {agenda.map((row, index) => (
-                <div key={row.id} className="flex items-start gap-2">
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2.5">
+                <span className="w-8 shrink-0 pt-0.5 text-[12px] font-bold tabular-nums text-[var(--primary)]">
+                  1.-
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--foreground)]">
+                    {FIXED_FIRST_AGENDA_POINT}
+                  </p>
+                  <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--muted-foreground)]">
+                    <Lock size={11} /> Punto fijo
+                  </span>
+                </div>
+              </div>
+
+              {dynamicAgenda.map((row, index) => {
+                const number = index + 2
+                return (
+                  <div key={row.id} className="flex items-start gap-2">
+                    <span className="w-8 shrink-0 pt-2.5 text-[12px] font-bold tabular-nums text-[var(--primary)]">
+                      {number}.-
+                    </span>
+                    <Textarea
+                      rows={2}
+                      className="min-h-[58px]"
+                      value={row.text}
+                      aria-label={`Punto ${number} del orden del día`}
+                      placeholder="Escribe el punto del orden del día"
+                      onChange={(event) => updateAgendaRow(row.id, event.target.value)}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Trash2 size={14} />}
+                      aria-label={`Eliminar punto ${number}`}
+                      title="Eliminar punto"
+                      onClick={() => removeAgendaRow(row.id)}
+                    />
+                  </div>
+                )
+              })}
+
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2.5">
+                <span className="w-8 shrink-0 pt-0.5 text-[12px] font-bold tabular-nums text-[var(--primary)]">
+                  {dynamicAgenda.length + 2}.-
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--foreground)]">
+                    {FIXED_PENULTIMATE_AGENDA_POINT}
+                  </p>
+                  <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--muted-foreground)]">
+                    <Lock size={11} /> Punto fijo
+                  </span>
+                </div>
+              </div>
+
+              {closingRow ? (
+                <div className="flex items-start gap-2">
                   <span className="w-8 shrink-0 pt-2.5 text-[12px] font-bold tabular-nums text-[var(--primary)]">
-                    {index + 1}.-
+                    {dynamicAgenda.length + 3}.-
                   </span>
                   <Textarea
                     rows={2}
                     className="min-h-[58px]"
-                    value={row.text}
-                    aria-label={`Punto ${index + 1} del orden del día`}
-                    placeholder="Escribe el punto del orden del día"
-                    onChange={(event) => updateAgendaRow(row.id, event.target.value)}
+                    value={closingRow.text}
+                    aria-label={`Punto ${dynamicAgenda.length + 3} del orden del día`}
+                    placeholder="Clausura."
+                    onChange={(event) =>
+                      setClosingRow((current) =>
+                        current ? { ...current, text: event.target.value } : current,
+                      )
+                    }
                   />
                   <Button
                     variant="ghost"
                     size="sm"
                     icon={<Trash2 size={14} />}
-                    aria-label={`Eliminar punto ${index + 1}`}
-                    title="Eliminar punto"
-                    onClick={() => removeAgendaRow(row.id)}
+                    aria-label={`Eliminar punto ${dynamicAgenda.length + 3}`}
+                    title="Eliminar Clausura"
+                    onClick={() => setClosingRow(null)}
                   />
                 </div>
-              ))}
-              {agenda.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2.5 text-[11.5px] text-[var(--muted-foreground)]">
-                  Aún no hay puntos en el orden del día.
-                </p>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--primary)] hover:underline"
+                  onClick={() => setClosingRow(newAgendaRow(DEFAULT_CLOSING_AGENDA_POINT))}
+                >
+                  <Plus size={13} /> Restaurar {DEFAULT_CLOSING_AGENDA_POINT}
+                </button>
+              )}
             </div>
             <Button
               variant="secondary"
@@ -410,17 +491,21 @@ export function ConvocationEditorModal({
           </div>
 
           <div className="space-y-3 border-t border-[var(--border)] pt-4">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-              Nota de asistencia
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+                Nota de asistencia
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                <Lock size={10} /> Texto fijo
+              </span>
+            </div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--foreground)]">
+              {FIXED_ATTENDANCE_NOTE}
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+              Texto de solo lectura. Se configura únicamente desde la constante
+              FIXED_ATTENDANCE_NOTE en convocatoriaDefaults.ts.
             </p>
-            <Field label="Texto de la nota">
-              <Textarea
-                rows={4}
-                value={nota}
-                maxLength={4000}
-                onChange={(event) => setNota(event.target.value)}
-              />
-            </Field>
           </div>
 
           <div className="space-y-3 border-t border-[var(--border)] pt-4">
