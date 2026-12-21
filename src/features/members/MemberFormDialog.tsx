@@ -57,7 +57,6 @@ function createEmptyValues() {
     province: '',
     identityType: 'CEDULA',
     identityNumber: '',
-    isSocio15Septiembre: '' as '' | 'si' | 'no',
     representedByMemberId: '',
     beneficiaryFullName: '',
     beneficiaryIdentityNumber: '',
@@ -169,12 +168,6 @@ export function MemberFormDialog({
       province: member.person.province ?? '',
       identityType: normalizeIdentityType(member.person.identityType) || 'CEDULA',
       identityNumber: member.person.identityNumber ?? '',
-      isSocio15Septiembre:
-        member.member.isSocio15Septiembre === null
-          ? ('' as const)
-          : member.member.isSocio15Septiembre
-            ? ('si' as const)
-            : ('no' as const),
       representedByMemberId: member.member.representedByMemberId ?? '',
       beneficiaryFullName: member.beneficiary?.fullName ?? '',
       beneficiaryIdentityNumber: member.beneficiary?.identityNumber ?? '',
@@ -213,19 +206,18 @@ export function MemberFormDialog({
       : [currentStatus, ...operational]
   }, [isEdit, member, statusLocked])
 
-  const needsRepresentative = form.values.isSocio15Septiembre === 'no'
+  // El socio representante es un dato opcional e independiente de cualquier
+  // pregunta de asociación externa: el padrón se carga al abrir el formulario.
   const representativeMembers = useMembers(
     { page: 1, limit: 100, sort: 'name:asc' },
-    open && needsRepresentative,
+    open,
   )
   const representativeList = representativeMembers.data?.data ?? []
   const selectedRepresentative =
     representativeList.find((item) => item.id === form.values.representedByMemberId) ?? null
   const representativeDetail = useMemberDetail(
-    needsRepresentative && form.values.representedByMemberId
-      ? form.values.representedByMemberId
-      : null,
-    open && needsRepresentative,
+    form.values.representedByMemberId || null,
+    open,
   )
   const representativeName =
     representativeDetail.data?.person.name ?? selectedRepresentative?.name ?? ''
@@ -729,29 +721,8 @@ export function MemberFormDialog({
               2. Información complementaria de asociación
             </p>
 
-            <FormGrid>
-              <Field
-                label="¿Es socio de la asociación 15 de septiembre?"
-                required
-                error={form.errors.isSocio15Septiembre}
-              >
-                <Select
-                  value={form.values.isSocio15Septiembre}
-                  onChange={(event) => {
-                    const value = event.target.value as '' | 'si' | 'no'
-                    form.setValue('isSocio15Septiembre', value)
-                    if (value !== 'no') {
-                      form.setValue('representedByMemberId', '')
-                    }
-                  }}
-                >
-                  <option value="">Selecciona una opción</option>
-                  <option value="si">Sí</option>
-                  <option value="no">No</option>
-                </Select>
-              </Field>
-
-              {!isEdit ? (
+            {!isEdit ? (
+              <FormGrid cols={1}>
                 <Field
                   label="Socio patrocinador / referente"
                   required={requiresSponsor}
@@ -784,52 +755,51 @@ export function MemberFormDialog({
                     ariaLabel="Socio patrocinador o referente"
                   />
                 </Field>
-              ) : null}
-            </FormGrid>
+              </FormGrid>
+            ) : null}
 
-            {needsRepresentative ? (
-              <div className="space-y-3 rounded-xl border border-[#d6e7dd] bg-[#f7fbf8] p-3.5">
-                <Field
-                  label="Socio que lo(a) representa"
-                  required
-                  error={form.errors.representedByMemberId}
-                  hint={
-                    representativeMembers.isPending
-                      ? 'Cargando socios del padrón…'
-                      : 'Busca y selecciona al socio existente que lo(a) representa. Los datos se completan automáticamente.'
-                  }
-                >
-                  <SearchableMemberSelect
-                    members={representativeList}
-                    value={form.values.representedByMemberId}
-                    onChange={(memberId) => form.setValue('representedByMemberId', memberId)}
-                    placeholder="Buscar por nombre o código AS-###"
-                    disabled={representativeMembers.isPending}
-                    ariaLabel="Socio que lo(a) representa"
-                  />
-                </Field>
+            <div className="space-y-3 rounded-xl border border-[#d6e7dd] bg-[#f7fbf8] p-3.5">
+              <Field
+                label="Socio que lo(a) representa (opcional)"
+                error={form.errors.representedByMemberId}
+                hint={
+                  representativeMembers.isPending
+                    ? 'Cargando socios del padrón…'
+                    : 'Dato opcional. Busca y selecciona al socio existente que lo(a) representa; si no aplica, puedes dejarlo vacío.'
+                }
+              >
+                <SearchableMemberSelect
+                  members={representativeList}
+                  value={form.values.representedByMemberId}
+                  onChange={(memberId) => form.setValue('representedByMemberId', memberId)}
+                  placeholder="Buscar por nombre o código AS-###"
+                  disabled={representativeMembers.isPending}
+                  ariaLabel="Socio que lo(a) representa (opcional)"
+                />
+              </Field>
 
-                <FormGrid>
-                  <Field label="Nombres y apellidos del socio representante">
-                    <Input
-                      readOnly
-                      value={representativeName}
-                      placeholder="Se completa al elegir al socio"
-                      aria-label="Nombres y apellidos del socio representante"
-                    />
-                  </Field>
-                  <Field label="Número de cédula del socio representante">
-                    <Input
-                      readOnly
-                      value={representativeIdentity}
-                      placeholder="Se completa al elegir al socio"
-                      aria-label="Número de cédula del socio representante"
-                    />
-                  </Field>
-                </FormGrid>
+              {form.values.representedByMemberId ? (
+                <>
+                  <FormGrid>
+                    <Field label="Nombres y apellidos del socio representante">
+                      <Input
+                        readOnly
+                        value={representativeName}
+                        placeholder="Se completa al elegir al socio"
+                        aria-label="Nombres y apellidos del socio representante"
+                      />
+                    </Field>
+                    <Field label="Número de cédula del socio representante">
+                      <Input
+                        readOnly
+                        value={representativeIdentity}
+                        placeholder="Se completa al elegir al socio"
+                        aria-label="Número de cédula del socio representante"
+                      />
+                    </Field>
+                  </FormGrid>
 
-                <div className="flex items-center justify-between gap-2">
-                  {form.values.representedByMemberId ? (
+                  <div className="flex items-center justify-between gap-2">
                     <Link
                       to={`/members/${form.values.representedByMemberId}`}
                       target="_blank"
@@ -838,19 +808,15 @@ export function MemberFormDialog({
                     >
                       Ver ficha del socio representante
                     </Link>
-                  ) : (
-                    <span className="text-[11px] text-[var(--muted-foreground)]">
-                      Elige un socio para habilitar el enlace a su ficha.
-                    </span>
-                  )}
-                  {representativeMembers.isError ? (
-                    <span className="text-[11px] font-medium text-[var(--destructive)]">
-                      No se pudo cargar el padrón de socios.
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
+                    {representativeMembers.isError ? (
+                      <span className="text-[11px] font-medium text-[var(--destructive)]">
+                        No se pudo cargar el padrón de socios.
+                      </span>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
           </section>
 
           {/* 3. Beneficiario / Persona de respaldo */}

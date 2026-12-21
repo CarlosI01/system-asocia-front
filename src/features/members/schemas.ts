@@ -145,8 +145,6 @@ const isoDateRequired = z
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal(''))
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-
 const authorizationCheckbox = z
   .boolean()
   .refine((value) => value, 'Debes autorizar a la Caja de Ahorro para continuar.')
@@ -193,9 +191,6 @@ const memberBaseSchema = z.object({
     .trim()
     .min(1, 'El número de documento es obligatorio.')
     .max(60, 'El número de documento es demasiado largo.'),
-  isSocio15Septiembre: z.enum(['si', 'no', ''], {
-    message: 'Indica si es socio de la asociación 15 de septiembre.',
-  }),
   representedByMemberId: optionalText(64),
   beneficiaryFullName: optionalText(280),
   beneficiaryIdentityNumber: optionalText(10),
@@ -220,31 +215,6 @@ function validateDocumentNumber(
   }
 }
 
-function validateRepresentative(
-  data: { isSocio15Septiembre?: string; representedByMemberId?: string },
-  ctx: z.RefinementCtx,
-): void {
-  if (data.isSocio15Septiembre !== 'no') return
-
-  const representativeId = data.representedByMemberId?.trim() ?? ''
-  if (!representativeId) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['representedByMemberId'],
-      message: 'Selecciona al socio que lo(a) representa.',
-    })
-    return
-  }
-
-  if (!uuidPattern.test(representativeId)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['representedByMemberId'],
-      message: 'Selecciona un socio válido del padrón.',
-    })
-  }
-}
-
 export const createMemberSchema = memberBaseSchema
   .extend({
     birthPlace: z.string().trim().min(2, 'El lugar de nacimiento es obligatorio.').max(160),
@@ -253,9 +223,6 @@ export const createMemberSchema = memberBaseSchema
     address: z.string().trim().min(5, 'La dirección es obligatoria.').max(300),
     city: z.string().trim().min(2, 'La ciudad es obligatoria.').max(120),
     province: z.string().trim().min(2, 'La provincia es obligatoria.').max(120),
-    isSocio15Septiembre: z.enum(['si', 'no'], {
-      message: 'Indica si es socio de la asociación 15 de septiembre.',
-    }),
     beneficiaryFullName: z
       .string()
       .trim()
@@ -277,7 +244,6 @@ export const createMemberSchema = memberBaseSchema
   })
   .superRefine((data, ctx) => {
     validateDocumentNumber(data, ctx)
-    validateRepresentative(data, ctx)
   })
 
 export const updateMemberSchema = memberBaseSchema
@@ -287,7 +253,6 @@ export const updateMemberSchema = memberBaseSchema
   })
   .superRefine((data, ctx) => {
     validateDocumentNumber(data, ctx)
-    validateRepresentative(data, ctx)
 
     const beneficiaryName = data.beneficiaryFullName?.trim() ?? ''
     const beneficiaryIdentity = data.beneficiaryIdentityNumber?.trim() ?? ''
@@ -344,16 +309,7 @@ export function toMemberPayload(input: CreateMemberForm | UpdateMemberForm, isEd
     identityType,
     identityNumber: normalizeDocumentNumberInput(identityType, input.identityNumber),
     birthDate: input.birthDate,
-    isSocio15Septiembre:
-      input.isSocio15Septiembre === 'si'
-        ? true
-        : input.isSocio15Septiembre === 'no'
-          ? false
-          : undefined,
-    representedByMemberId:
-      input.isSocio15Septiembre === 'no'
-        ? input.representedByMemberId?.trim() || undefined
-        : undefined,
+    representedByMemberId: input.representedByMemberId?.trim() || undefined,
     beneficiary:
       beneficiaryFullName && beneficiaryIdentityNumber
         ? {

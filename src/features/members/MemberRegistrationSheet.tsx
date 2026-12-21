@@ -221,12 +221,6 @@ export function MemberRegistrationSheet({
   const otherDocuments = data.documents.filter(
     (document) => document.documentType !== 'planilla_luz',
   )
-  const answerLabel =
-    data.member.isSocio15Septiembre === null
-      ? 'No registrado'
-      : data.member.isSocio15Septiembre
-        ? 'Sí'
-        : 'No'
   const rep = data.member.representedBy
   const statusIsActive = data.member.authorizationAccepted
   const termsAccepted = data.member.termsAccepted
@@ -313,10 +307,6 @@ export function MemberRegistrationSheet({
         <FichaSection number="2" title="Información complementaria de asociación">
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <FichaField
-              label="¿Es socio de la asociación 15 de septiembre?"
-              value={answerLabel}
-            />
-            <FichaField
               label="Socio patrocinador / referente"
               value={
                 data.member.recommendedBy
@@ -324,34 +314,30 @@ export function MemberRegistrationSheet({
                   : 'Fundador (sin patrocinador)'
               }
             />
-            {data.member.isSocio15Septiembre === false ? (
-              <>
-                <FichaField
-                  label="Socio que lo(a) representa"
-                  value={rep ? `${rep.memberCode} · ${rep.name}` : null}
-                />
-                <FichaField
-                  label="Número de cédula del socio representante"
-                  value={
-                    rep
-                      ? rep.identityNumber ??
-                        (rep.identityLast4 ? `••••${rep.identityLast4}` : null)
-                      : null
-                  }
-                />
-                {rep && !isSelf ? (
-                  <div className="no-print flex items-end">
-                    <Link
-                      to={`/members/${rep.memberId}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--muted)]"
-                    >
-                      Ver ficha del representante
-                    </Link>
-                  </div>
-                ) : null}
-              </>
+            <FichaField
+              label="Socio que lo(a) representa"
+              value={rep ? `${rep.memberCode} · ${rep.name}` : null}
+            />
+            <FichaField
+              label="Número de cédula del socio representante"
+              value={
+                rep
+                  ? rep.identityNumber ??
+                    (rep.identityLast4 ? `••••${rep.identityLast4}` : null)
+                  : null
+              }
+            />
+            {rep && !isSelf ? (
+              <div className="no-print flex items-end">
+                <Link
+                  to={`/members/${rep.memberId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--muted)]"
+                >
+                  Ver ficha del representante
+                </Link>
+              </div>
             ) : null}
           </dl>
         </FichaSection>

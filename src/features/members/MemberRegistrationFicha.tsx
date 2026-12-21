@@ -55,21 +55,6 @@ function FichaField({
   )
 }
 
-function FichaAnswerOption({ checked, label }: { checked: boolean; label: string }) {
-  return (
-    <span className="ficha-oficial__option">
-      <span
-        className={`ficha-oficial__checkbox${checked ? ' is-checked' : ''}`}
-        data-checked={checked ? 'true' : 'false'}
-        aria-hidden="true"
-      >
-        {checked ? <FichaCheckMark /> : null}
-      </span>
-      <span className="ficha-oficial__option-label">{label}</span>
-    </span>
-  )
-}
-
 function FichaAuthorization({ checked, text }: { checked: boolean; text: string }) {
   return (
     <div className="ficha-oficial__authorization">
@@ -114,8 +99,6 @@ export function MemberRegistrationFicha({
       (representative.identityLast4 ? `••••${representative.identityLast4}` : null)
     : null
   const joinedOn = data.member.joinedOn ? dateOnly(data.member.joinedOn) : ''
-  const isSocio15 = data.member.isSocio15Septiembre === true
-  const isNotSocio15 = data.member.isSocio15Septiembre === false
 
   return (
     <article
@@ -215,15 +198,6 @@ export function MemberRegistrationFicha({
             <div className="ficha-oficial__section-head">
               <span className="ficha-oficial__section-number">2</span>
               <h2 className="ficha-oficial__section-title">INFORMACIÓN COMPLEMENTARIA</h2>
-            </div>
-            <div className="ficha-oficial__question">
-              <span className="ficha-oficial__question-text">
-                ¿Es socio de la Asociación 15 de Septiembre?
-              </span>
-              <div className="ficha-oficial__options">
-                <FichaAnswerOption checked={isSocio15} label="Sí" />
-                <FichaAnswerOption checked={isNotSocio15} label="No" />
-              </div>
             </div>
             <div className="ficha-oficial__grid ficha-oficial__grid--representative">
               <FichaField
