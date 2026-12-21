@@ -86,6 +86,7 @@ export type MemberBeneficiary = {
   fullName: string
   identityNumber: string | null
   relationship: string | null
+  phone: string | null
   updatedAt: string | null
 }
 

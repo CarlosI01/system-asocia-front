@@ -8,5 +8,6 @@ import '@/styles/pages.css'
 import '@/styles/connected.css'
 import '@/styles/admin-legacy.css'
 import '@/styles/ficha-inscripcion.css'
+import '@/styles/solicitud-beneficiario.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

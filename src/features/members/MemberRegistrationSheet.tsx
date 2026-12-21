@@ -346,13 +346,14 @@ export function MemberRegistrationSheet({
           }
         >
           {data.beneficiary ? (
-            <dl className="grid gap-3 sm:grid-cols-3">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <FichaField label="Nombres y apellidos" value={data.beneficiary.fullName} />
               <FichaField
                 label="Número de cédula"
                 value={data.beneficiary.identityNumber}
               />
               <FichaField label="Parentesco" value={data.beneficiary.relationship} />
+              <FichaField label="Teléfono" value={data.beneficiary.phone} />
             </dl>
           ) : (
             <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2.5 text-[11.5px] text-[var(--muted-foreground)]">

@@ -8,6 +8,7 @@ import { Card, CardHeader } from '@/components/ui/Card'
 import { PageHeader, StatCard } from '@/components/ui/PageHeader'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { ReceiptDetailModal } from '@/features/receipts/ReceiptDetailModal'
+import { MemberBeneficiaryRequestDialog } from '@/features/members/MemberBeneficiaryRequestDialog'
 import { MemberCredentialsDialog } from '@/features/members/MemberCredentialsDialog'
 import { MemberDocumentDialog } from '@/features/members/MemberDocumentDialog'
 import { MemberFormDialog } from '@/features/members/MemberFormDialog'
@@ -53,6 +54,7 @@ export default function MemberDetailPage() {
   const [editOpen, setEditOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [fichaOpen, setFichaOpen] = useState(false)
+  const [beneficiaryRequestOpen, setBeneficiaryRequestOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [movement, setMovement] = useState<{
     accountType: SavingsAccountType
@@ -165,9 +167,18 @@ export default function MemberDetailPage() {
               </Link>
             ) : null}
             {!isSelf && data ? (
-              <Button variant="secondary" icon={<Printer size={15} />} onClick={() => setFichaOpen(true)}>
-                Imprimir Ficha
-              </Button>
+              <>
+                <Button variant="secondary" icon={<Printer size={15} />} onClick={() => setFichaOpen(true)}>
+                  Imprimir Ficha
+                </Button>
+                <Button
+                  variant="secondary"
+                  icon={<FileText size={15} />}
+                  onClick={() => setBeneficiaryRequestOpen(true)}
+                >
+                  Solicitud de Beneficiario
+                </Button>
+              </>
             ) : null}
             {canManage && data ? (
               <>
@@ -272,6 +283,30 @@ export default function MemberDetailPage() {
                     </div>
                   ))}
                 </div>
+              </div>
+              <div className="border-t border-[var(--border)] p-4">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  Beneficiario / Persona de respaldo
+                </p>
+                {data.beneficiary ? (
+                  <dl className="grid gap-3 text-xs sm:grid-cols-2">
+                    {[
+                      ['Nombres y apellidos', data.beneficiary.fullName],
+                      ['Número de cédula', data.beneficiary.identityNumber],
+                      ['Parentesco', data.beneficiary.relationship],
+                      ['Teléfono', data.beneficiary.phone],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt className="text-[var(--muted-foreground)]">{label}</dt>
+                        <dd className="mt-0.5 font-medium">{value || '—'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    Sin beneficiario / persona de respaldo registrado.
+                  </p>
+                )}
               </div>
             </Card>
 
@@ -394,6 +429,14 @@ export default function MemberDetailPage() {
           data={data}
           authorizationText={configurationQuery.data?.textoAutorizacionCaja}
           termsText={configurationQuery.data?.textoTerminosCondiciones}
+        />
+      ) : null}
+
+      {beneficiaryRequestOpen && data && !isSelf ? (
+        <MemberBeneficiaryRequestDialog
+          open
+          onClose={() => setBeneficiaryRequestOpen(false)}
+          data={data}
         />
       ) : null}
 

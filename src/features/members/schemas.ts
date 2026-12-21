@@ -195,6 +195,10 @@ const memberBaseSchema = z.object({
   beneficiaryFullName: optionalText(280),
   beneficiaryIdentityNumber: optionalText(10),
   beneficiaryRelationship: optionalText(80),
+  beneficiaryPhone: optionalText(20).refine(
+    (value) => !value || /^\d{7,15}$/.test(value),
+    'El teléfono del beneficiario debe tener entre 7 y 15 dígitos numéricos.',
+  ),
   authorizationAccepted: authorizationCheckbox,
   termsAccepted: termsCheckbox,
   reason: optionalText(180),
@@ -251,8 +255,9 @@ export const updateMemberSchema = memberBaseSchema
 
     const beneficiaryName = data.beneficiaryFullName?.trim() ?? ''
     const beneficiaryIdentity = data.beneficiaryIdentityNumber?.trim() ?? ''
+    const beneficiaryPhone = data.beneficiaryPhone?.trim() ?? ''
 
-    if (beneficiaryName || beneficiaryIdentity) {
+    if (beneficiaryName || beneficiaryIdentity || beneficiaryPhone) {
       if (beneficiaryName.length < 2) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -289,6 +294,7 @@ export function toMemberPayload(input: CreateMemberForm | UpdateMemberForm, isEd
   const beneficiaryIdentityNumber = input.beneficiaryIdentityNumber
     ?.replace(/\D/g, '')
     .slice(0, 10)
+  const beneficiaryPhone = input.beneficiaryPhone?.replace(/\D/g, '').slice(0, 15)
 
   const payload: Record<string, unknown> = {
     givenNames: input.givenNames.trim(),
@@ -311,6 +317,7 @@ export function toMemberPayload(input: CreateMemberForm | UpdateMemberForm, isEd
             fullName: beneficiaryFullName,
             identityNumber: beneficiaryIdentityNumber,
             relationship: input.beneficiaryRelationship?.trim() || undefined,
+            phone: beneficiaryPhone || undefined,
           }
         : undefined,
     authorizationAccepted: input.authorizationAccepted,

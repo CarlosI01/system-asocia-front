@@ -1,0 +1,377 @@
+/* ==========================================================================
+   Solicitud de Registro de Beneficiario — Caja de Ahorro Innovación del Agro
+   Plantilla imprimible en hoja US Letter (8.5in x 10.95in), esquinas SVG
+   verde #a2a641 y naranja #d97840, línea verde y tipografía Times New Roman.
+   ========================================================================== */
+
+@page {
+  size: letter portrait;
+  margin: 0 !important;
+}
+
+.beneficiario-solicitud-preview {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  padding: 14px;
+  border: 1px solid #dde3d6;
+  border-radius: 10px;
+  background: #eef1ea;
+}
+
+.solicitud-beneficiario {
+  --sol-verde: #9a9e38;
+  --sol-naranja: #d97840;
+  --sol-tinta: #242722;
+  --sol-linea: #73776e;
+  --sol-papel: #ffffff;
+
+  position: relative;
+  flex: 0 0 auto;
+  width: 8.5in;
+  height: 10.95in;
+  overflow: hidden;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0.44in 0.62in 0.5in;
+  isolation: isolate;
+  background: var(--sol-papel);
+  color: var(--sol-tinta);
+  font: 12pt/1.55 'Times New Roman', Times, serif;
+  box-shadow: 0 10px 28px rgba(31, 42, 24, 0.16);
+  page: solicitud-beneficiario-letter;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.solicitud-beneficiario *,
+.solicitud-beneficiario *::before,
+.solicitud-beneficiario *::after {
+  box-sizing: border-box;
+}
+
+.solicitud-beneficiario .corner {
+  position: absolute;
+  z-index: -1;
+  display: block;
+  width: 72mm;
+  height: 33mm;
+  pointer-events: none;
+}
+
+.solicitud-beneficiario .corner.top {
+  top: 0;
+  left: 0;
+}
+
+.solicitud-beneficiario .corner.bottom {
+  right: 0;
+  bottom: 0;
+  transform: rotate(180deg);
+}
+
+.solicitud-beneficiario .header {
+  display: grid;
+  grid-template-columns: 1fr 36mm;
+  gap: 5mm;
+  align-items: center;
+  min-height: 22mm;
+  padding: 0 0 3.5mm;
+  border-bottom: 1mm solid var(--sol-verde);
+}
+
+.solicitud-beneficiario .header h1 {
+  margin: 0;
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: 0.12px;
+  text-align: center;
+}
+
+.solicitud-beneficiario .logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+
+.solicitud-beneficiario .date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 5px;
+  margin: 8mm 0;
+  font-size: 11.5pt;
+}
+
+.solicitud-beneficiario .date > span {
+  white-space: nowrap;
+}
+
+.solicitud-beneficiario .datepart {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.solicitud-beneficiario .datepart small {
+  margin-top: 2px;
+  font-size: 9pt;
+}
+
+.solicitud-beneficiario .datepart.place {
+  width: 29mm;
+}
+
+.solicitud-beneficiario .datepart.day {
+  width: 12mm;
+}
+
+.solicitud-beneficiario .datepart.month {
+  width: 27mm;
+}
+
+.solicitud-beneficiario .datepart.year {
+  width: 17mm;
+}
+
+.solicitud-beneficiario .address {
+  margin-bottom: 4.5mm;
+  line-height: 1.26;
+}
+
+.solicitud-beneficiario .address p {
+  margin: 0;
+}
+
+.solicitud-beneficiario .salute {
+  margin: 0 0 3mm;
+}
+
+.solicitud-beneficiario .letter {
+  margin: 0 0 5mm;
+  line-height: 1.7;
+  text-align: justify;
+}
+
+.solicitud-beneficiario .letter p {
+  margin: 0;
+}
+
+.solicitud-beneficiario .closing {
+  margin: 0 0 4.5mm;
+  line-height: 1.65;
+}
+
+.solicitud-beneficiario .regards {
+  margin: 0 0 3mm;
+}
+
+.solicitud-beneficiario .field {
+  display: inline-block;
+  min-height: 1.4em;
+  max-width: 100%;
+  border-bottom: 1px solid var(--sol-linea);
+  line-height: 1.3;
+  vertical-align: baseline;
+}
+
+.solicitud-beneficiario .print-value {
+  display: block;
+  min-height: 1.3em;
+  padding: 0 2px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: #222222;
+}
+
+.solicitud-beneficiario .date .field {
+  width: 100%;
+}
+
+.solicitud-beneficiario .date .print-value {
+  text-align: center;
+}
+
+.solicitud-beneficiario .w-name {
+  width: 94mm;
+}
+
+.solicitud-beneficiario .w-id {
+  width: 37mm;
+}
+
+.solicitud-beneficiario .w-code {
+  width: 23mm;
+}
+
+.solicitud-beneficiario .w-benef {
+  width: 92mm;
+}
+
+.solicitud-beneficiario .w-relation {
+  width: 49mm;
+}
+
+.solicitud-beneficiario .w-phone {
+  width: 34mm;
+}
+
+/* Bloque de firma con espacio libre para la firma manuscrita */
+.solicitud-beneficiario .signature {
+  display: grid;
+  grid-template-columns: 40mm minmax(0, 1fr);
+  align-items: end;
+  column-gap: 4mm;
+  row-gap: 2.5mm;
+  max-width: 150mm;
+  margin-top: 9mm;
+}
+
+.solicitud-beneficiario .signature label,
+.solicitud-beneficiario .signature .sign-label {
+  font-weight: 700;
+}
+
+.solicitud-beneficiario .signature .field {
+  width: 100%;
+}
+
+.solicitud-beneficiario .signature-line {
+  height: 12mm;
+  border-bottom: 1px solid var(--sol-linea);
+}
+
+/* Impresión aislada: únicamente la hoja Letter de la solicitud */
+@media print {
+  html:has([data-print-sheet='member-beneficiary-request']),
+  body:has([data-print-sheet='member-beneficiary-request']) {
+    width: 8.5in !important;
+    max-width: 8.5in !important;
+    height: 10.95in !important;
+    max-height: 10.95in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+  }
+
+  body:has([data-print-sheet='member-beneficiary-request'])
+    > *:not([data-print-modal='true']) {
+    display: none !important;
+  }
+
+  body:has([data-print-sheet='member-beneficiary-request']) [data-print-modal='true'],
+  body:has([data-print-sheet='member-beneficiary-request'])
+    [data-print-modal='true']
+    * {
+    visibility: visible !important;
+  }
+
+  body:has([data-print-sheet='member-beneficiary-request']) [data-print-modal='true'] {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 8.5in !important;
+    height: 10.95in !important;
+    max-width: none !important;
+    max-height: 10.95in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body:has([data-print-sheet='member-beneficiary-request'])
+    [data-print-modal='true']
+    > section {
+    display: block !important;
+    width: 8.5in !important;
+    max-width: none !important;
+    height: 10.95in !important;
+    max-height: 10.95in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  body:has([data-print-sheet='member-beneficiary-request'])
+    [data-print-modal='true']
+    > section
+    > header,
+  body:has([data-print-sheet='member-beneficiary-request'])
+    [data-print-modal='true']
+    > section
+    > footer {
+    display: none !important;
+  }
+
+  body:has([data-print-sheet='member-beneficiary-request'])
+    [data-print-modal='true']
+    > section
+    > div {
+    display: block !important;
+    width: 8.5in !important;
+    height: 10.95in !important;
+    max-height: 10.95in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .beneficiario-solicitud-preview {
+    display: block !important;
+    width: 8.5in !important;
+    max-width: 8.5in !important;
+    height: 10.95in !important;
+    max-height: 10.95in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .solicitud-beneficiario .no-print {
+    display: none !important;
+  }
+
+  [data-print-sheet='member-beneficiary-request'] {
+    position: relative !important;
+    display: block !important;
+    width: 8.5in !important;
+    max-width: none !important;
+    min-width: 8.5in !important;
+    height: 10.95in !important;
+    max-height: 10.95in !important;
+    min-height: 10.95in !important;
+    margin: 0 !important;
+    padding: 0.44in 0.62in 0.5in !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    page: solicitud-beneficiario-letter;
+  }
+
+  .solicitud-beneficiario,
+  .solicitud-beneficiario * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

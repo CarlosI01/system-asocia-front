@@ -61,6 +61,7 @@ function createEmptyValues() {
     beneficiaryFullName: '',
     beneficiaryIdentityNumber: '',
     beneficiaryRelationship: '',
+    beneficiaryPhone: '',
     authorizationAccepted: false,
     termsAccepted: false,
     joinedOn: todayLocalIso(),
@@ -153,6 +154,7 @@ export function MemberFormDialog({
       beneficiaryFullName: member.beneficiary?.fullName ?? '',
       beneficiaryIdentityNumber: member.beneficiary?.identityNumber ?? '',
       beneficiaryRelationship: member.beneficiary?.relationship ?? '',
+      beneficiaryPhone: member.beneficiary?.phone ?? '',
       authorizationAccepted: Boolean(member.member.authorizationAccepted),
       termsAccepted: Boolean(member.member.termsAccepted),
       joinedOn: member.member.joinedOn,
@@ -762,7 +764,7 @@ export function MemberFormDialog({
               </Field>
             </FormGrid>
 
-            <FormGrid>
+            <FormGrid cols={3}>
               <Field
                 label="Número de cédula"
                 required={!isEdit}
@@ -793,6 +795,26 @@ export function MemberFormDialog({
                   autoComplete="off"
                   onChange={(event) =>
                     form.setValue('beneficiaryRelationship', event.target.value)
+                  }
+                />
+              </Field>
+              <Field
+                label="Teléfono del beneficiario"
+                error={form.errors.beneficiaryPhone}
+                hint="Opcional. Solo dígitos (ej. 0991234567)."
+              >
+                <Input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={15}
+                  value={form.values.beneficiaryPhone}
+                  autoComplete="off"
+                  placeholder="0991234567"
+                  onChange={(event) =>
+                    form.setValue(
+                      'beneficiaryPhone',
+                      event.target.value.replace(/\D/g, '').slice(0, 15),
+                    )
                   }
                 />
               </Field>
