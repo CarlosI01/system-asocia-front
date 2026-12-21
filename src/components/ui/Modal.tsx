@@ -19,7 +19,7 @@ export function Modal({
   description?: ReactNode
   children: ReactNode
   footer?: ReactNode
-  size?: 'sm' | 'md' | 'lg' | 'xl'
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
   /** Permite aislar este modal en la impresión (p. ej. comprobantes). */
   printable?: boolean
 }) {
@@ -73,6 +73,7 @@ export function Modal({
           size === 'md' && 'sm:max-w-xl',
           size === 'lg' && 'sm:max-w-3xl',
           size === 'xl' && 'sm:max-w-5xl',
+          size === '2xl' && 'sm:max-w-[1460px]',
         )}
       >
         <header className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">

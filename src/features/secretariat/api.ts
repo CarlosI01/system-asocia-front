@@ -62,12 +62,26 @@ export type SecretariatMeeting = {
   meetingType: string
   tipo: SecretariatMeetingType
   tipoLabel: string
+  type?: string
   fecha: string
   hora: string
   startsAt: string | null
   endsAt: string | null
   mode: string
   location: string | null
+  place?: string | null
+  nature?: string | null
+  address?: string | null
+  reference?: string | null
+  agendaItems?: string[]
+  attendanceNote?: string | null
+  issuedCity?: string | null
+  issuedDate?: string | null
+  signerName?: string | null
+  signerRole?: string | null
+  hasSecondSigner?: boolean
+  secondSignerName?: string | null
+  secondSignerRole?: string | null
   status: string
   estado: SecretariatMeetingEstado
   description: string | null
@@ -171,10 +185,24 @@ export type CreateSecretariatMeetingInput = {
   titulo: string
   fecha: string
   hora: string
-  tipo: SecretariatMeetingType
+  tipo?: SecretariatMeetingType
+  type?: string
   montoMulta?: string | null
   lugar?: string | null
+  place?: string | null
   descripcion?: string | null
+  nature?: string | null
+  address?: string | null
+  reference?: string | null
+  agendaItems?: string[]
+  attendanceNote?: string | null
+  issuedCity?: string | null
+  issuedDate?: string | null
+  signerName?: string | null
+  signerRole?: string | null
+  hasSecondSigner?: boolean
+  secondSignerName?: string | null
+  secondSignerRole?: string | null
 }
 
 export type UpdateSecretariatMeetingInput = Partial<CreateSecretariatMeetingInput>

@@ -19,7 +19,7 @@ const statusLabels: Record<string, string> = {
   insurance: 'Seguro',
   fine: 'Multa',
   fines: 'Multas',
-  meetings: 'Reuniones',
+  meetings: 'Convocatorias',
   active: 'Activo',
   inactive: 'Inactivo',
   warning: 'En advertencia',

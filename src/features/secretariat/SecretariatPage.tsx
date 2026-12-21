@@ -59,6 +59,11 @@ import {
   useUploadSecretariatFile,
 } from '@/features/secretariat/hooks'
 import { secretariatApi } from '@/features/secretariat/api'
+import { ConvocationEditorModal } from '@/features/secretariat/ConvocationEditorModal'
+import {
+  ConvocationSheet,
+  type ConvocationSheetData,
+} from '@/features/secretariat/ConvocationSheet'
 import type {
   SecretariatAttendanceRecordInput,
   SecretariatAttendanceSheet,
@@ -68,7 +73,6 @@ import type {
   SecretariatFineEstado,
   SecretariatMeeting,
   SecretariatMeetingEstado,
-  SecretariatMeetingType,
   SecretariatMemberAttendance,
 } from '@/features/secretariat/api'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -79,7 +83,7 @@ import { newIdempotencyKey } from '@/lib/idempotency'
 import { cn } from '@/lib/utils'
 
 const tabs = [
-  { key: 'reuniones', label: 'Reuniones', icon: <CalendarDays size={14} /> },
+  { key: 'convocatorias', label: 'Convocatorias', icon: <CalendarDays size={14} /> },
   { key: 'asistencia', label: 'Toma de asistencia', icon: <Users size={14} /> },
   { key: 'multas', label: 'Multas', icon: <Scale size={14} /> },
   { key: 'certificado', label: 'Certificado de Socio', icon: <Award size={14} /> },
@@ -183,7 +187,7 @@ function validateAttachment(file: File): string | null {
 }
 
 export default function SecretariatPage() {
-  const [tab, setTab] = useState('reuniones')
+  const [tab, setTab] = useState('convocatorias')
   const [attendanceMeetingId, setAttendanceMeetingId] = useState('')
 
   function takeAttendance(meetingId: string) {
@@ -196,10 +200,10 @@ export default function SecretariatPage() {
       <PageHeader
         eyebrow="Secretaría"
         title="Secretaría de la Caja"
-        description="Gestión de reuniones y asambleas, toma de asistencia de socios activos con sustituto o justificativo, control de multas generadas automáticamente y hoja de asistencia imprimible."
+        description="Gestión de convocatorias y asambleas, plantilla oficial imprimible, toma de asistencia de socios activos con sustituto o justificativo, control de multas generadas automáticamente y hoja de asistencia imprimible."
       />
       <Tabs items={tabs} value={tab} onChange={setTab} className="mb-4" />
-      {tab === 'reuniones' ? <MeetingsTab onTakeAttendance={takeAttendance} /> : null}
+      {tab === 'convocatorias' ? <MeetingsTab onTakeAttendance={takeAttendance} /> : null}
       {tab === 'asistencia' ? (
         <AttendanceTab
           meetingId={attendanceMeetingId}
@@ -214,8 +218,31 @@ export default function SecretariatPage() {
 }
 
 // ============================================================================
-// Reuniones
+// Convocatorias
 // ============================================================================
+
+function convocationDataFromMeeting(meeting: SecretariatMeeting): ConvocationSheetData {
+  return {
+    type:
+      meeting.type ??
+      (meeting.tipo === 'EXTRAORDINARIA' ? 'Extraordinaria' : 'Ordinaria'),
+    nature: meeting.nature ?? null,
+    fecha: meeting.fecha,
+    hora: meeting.hora,
+    place: meeting.place ?? meeting.location ?? null,
+    address: meeting.address ?? null,
+    reference: meeting.reference ?? null,
+    agendaItems: meeting.agendaItems ?? [],
+    attendanceNote: meeting.attendanceNote ?? null,
+    issuedCity: meeting.issuedCity ?? null,
+    issuedDate: meeting.issuedDate ?? null,
+    signerName: meeting.signerName ?? null,
+    signerRole: meeting.signerRole ?? null,
+    hasSecondSigner: Boolean(meeting.hasSecondSigner),
+    secondSignerName: meeting.secondSignerName ?? null,
+    secondSignerRole: meeting.secondSignerRole ?? null,
+  }
+}
 
 function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: string) => void }) {
   const canManage = useAuthStore((state) => state.canAny(['meetings.create', 'governance.manage']))
@@ -225,6 +252,7 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
 
   const [formOpen, setFormOpen] = useState(false)
   const [editingMeeting, setEditingMeeting] = useState<SecretariatMeeting | null>(null)
+  const [printingConvocation, setPrintingConvocation] = useState<SecretariatMeeting | null>(null)
   const [sheetMeetingId, setSheetMeetingId] = useState<string | null>(null)
   const [closingMeeting, setClosingMeeting] = useState<SecretariatMeeting | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
@@ -247,7 +275,10 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
     if (!closingMeeting) return
     closeMeeting.mutate(closingMeeting.id, {
       onSuccess: () => {
-        setNotice({ tone: 'success', message: `La reunión "${closingMeeting.title}" fue cerrada.` })
+        setNotice({
+          tone: 'success',
+          message: `La convocatoria "${closingMeeting.title}" fue cerrada.`,
+        })
         setClosingMeeting(null)
       },
     })
@@ -259,18 +290,18 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
       {meetings.isError ? (
         <ErrorState message={getErrorMessage(meetings.error)} onRetry={() => void meetings.refetch()} />
       ) : null}
-      {meetings.isPending ? <LoadingState label="Cargando reuniones y asambleas…" /> : null}
+      {meetings.isPending ? <LoadingState label="Cargando convocatorias y asambleas…" /> : null}
 
       {meetings.data ? (
         <Card>
           <CardHeader
-            title="Reuniones y asambleas"
-            description={`${list.length} reunión(es) registrada(s). Las nuevas reuniones se crean en estado Programada y convocan a todos los socios activos.`}
+            title="Convocatorias y asambleas"
+            description={`${list.length} convocatoria(s) registrada(s). Las nuevas convocatorias se crean en estado Programada y convocan a todos los socios activos.`}
             icon={<CalendarDays size={16} />}
             actions={
               canManage ? (
                 <Button icon={<Plus size={15} />} onClick={openCreate}>
-                  Nueva reunión
+                  Nueva convocatoria
                 </Button>
               ) : undefined
             }
@@ -278,13 +309,13 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
 
           {list.length === 0 ? (
             <EmptyState
-              title="Aún no hay reuniones"
-              description="Crea la primera reunión o asamblea para cargar automáticamente el listado de socios activos y tomar asistencia."
+              title="Aún no hay convocatorias"
+              description="Crea la primera convocatoria o asamblea para generar la plantilla oficial y cargar automáticamente el listado de socios activos para tomar asistencia."
               icon={<CalendarDays size={18} />}
               action={
                 canManage ? (
                   <Button size="sm" icon={<Plus size={14} />} onClick={openCreate}>
-                    Crear reunión
+                    Crear convocatoria
                   </Button>
                 ) : undefined
               }
@@ -300,6 +331,7 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
                         <Badge tone={meeting.tipo === 'EXTRAORDINARIA' ? 'violet' : 'blue'}>
                           {meeting.tipoLabel}
                         </Badge>
+                        {meeting.nature ? <Badge tone="gray">{meeting.nature}</Badge> : null}
                         <Badge tone={meetingEstadoTone(meeting.estado)}>
                           {meetingEstadoLabel(meeting.estado)}
                         </Badge>
@@ -309,13 +341,21 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
                         <span className="inline-flex items-center gap-1">
                           <CalendarDays size={13} /> {dateOnly(meeting.fecha)} · {meeting.hora}
                         </span>
-                        {meeting.location ? <span>{meeting.location}</span> : null}
+                        {meeting.place || meeting.location ? (
+                          <span>{meeting.place ?? meeting.location}</span>
+                        ) : null}
+                        {meeting.address ? <span>{meeting.address}</span> : null}
                         <span>
                           Multa aplicable:{' '}
                           <strong className="text-[var(--foreground)]">{money(meeting.fineAmount)}</strong>
                         </span>
                       </p>
-                      {meeting.description ? (
+                      {meeting.agendaItems && meeting.agendaItems.length > 0 ? (
+                        <p className="mt-1.5 max-w-3xl text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
+                          Orden del día: {meeting.agendaItems.length} punto(s) ·{' '}
+                          {meeting.agendaItems[0]}
+                        </p>
+                      ) : meeting.description ? (
                         <p className="mt-1.5 max-w-3xl text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
                           {meeting.description}
                         </p>
@@ -332,6 +372,14 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<Printer size={14} />}
+                        onClick={() => setPrintingConvocation(meeting)}
+                      >
+                        Imprimir convocatoria
+                      </Button>
                       <Button
                         variant="secondary"
                         size="sm"
@@ -365,7 +413,7 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
                           icon={<Lock size={14} />}
                           onClick={() => setClosingMeeting(meeting)}
                         >
-                          Cerrar reunión
+                          Cerrar convocatoria
                         </Button>
                       ) : null}
                     </div>
@@ -378,7 +426,7 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
       ) : null}
 
       {formOpen ? (
-        <MeetingFormModal
+        <ConvocationEditorModal
           meeting={editingMeeting}
           configuredFineAmount={configuredFine}
           onClose={() => setFormOpen(false)}
@@ -389,12 +437,41 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
         />
       ) : null}
 
+      {printingConvocation ? (
+        <Modal
+          open
+          printable
+          onClose={() => setPrintingConvocation(null)}
+          title="Convocatoria"
+          description={`${printingConvocation.title} · ${dateOnly(printingConvocation.fecha)}`}
+          size="xl"
+          footer={
+            <>
+              <p className="no-print mr-auto max-w-md text-left text-[11px] leading-snug text-[var(--muted-foreground)]">
+                Sugerencia: desmarca «Encabezados y pies de página» en el diálogo de impresión si
+                aún aparecen.
+              </p>
+              <Button variant="secondary" onClick={() => setPrintingConvocation(null)}>
+                Cerrar
+              </Button>
+              <Button icon={<Printer size={15} />} onClick={printWindow}>
+                Imprimir / Guardar PDF
+              </Button>
+            </>
+          }
+        >
+          <div className="convocatoria-preview-scroll">
+            <ConvocationSheet data={convocationDataFromMeeting(printingConvocation)} />
+          </div>
+        </Modal>
+      ) : null}
+
       {closingMeeting ? (
         <Modal
           open
           onClose={() => setClosingMeeting(null)}
-          title="Cerrar reunión"
-          description="La reunión pasará a estado Cerrada y ya no podrá editarse. La asistencia y las multas registradas se conservan."
+          title="Cerrar convocatoria"
+          description="La convocatoria pasará a estado Cerrada y ya no podrá editarse. La asistencia y las multas registradas se conservan."
           size="sm"
           footer={
             <>
@@ -402,7 +479,7 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
                 Cancelar
               </Button>
               <Button icon={<Lock size={15} />} loading={closeMeeting.isPending} onClick={confirmClose}>
-                Cerrar reunión
+                Cerrar convocatoria
               </Button>
             </>
           }
@@ -442,168 +519,6 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
         </Modal>
       ) : null}
     </div>
-  )
-}
-
-function MeetingFormModal({
-  meeting,
-  configuredFineAmount,
-  onClose,
-  onSaved,
-}: {
-  meeting: SecretariatMeeting | null
-  configuredFineAmount: string
-  onClose: () => void
-  onSaved: (message: string) => void
-}) {
-  const isEdit = Boolean(meeting)
-  const [titulo, setTitulo] = useState(meeting?.title ?? '')
-  const [fecha, setFecha] = useState(meeting?.fecha ?? '')
-  const [hora, setHora] = useState(meeting?.hora ?? '09:00')
-  const [tipo, setTipo] = useState<SecretariatMeetingType>(meeting?.tipo ?? 'ORDINARIA')
-  const [montoMulta, setMontoMulta] = useState(meeting?.fineAmount ?? configuredFineAmount)
-  const [lugar, setLugar] = useState(meeting?.location ?? '')
-  const [descripcion, setDescripcion] = useState(meeting?.description ?? '')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-
-  const create = useCreateSecretariatMeeting()
-  const update = useUpdateSecretariatMeeting()
-  const saving = create.isPending || update.isPending
-
-  function submit() {
-    const next: Record<string, string> = {}
-    if (titulo.trim().length < 3) next.titulo = 'Ingresa el título o motivo de la reunión.'
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) next.fecha = 'Selecciona la fecha de la reunión.'
-    if (!/^\d{2}:\d{2}$/.test(hora)) next.hora = 'Selecciona la hora de la reunión.'
-    const amount = Number(montoMulta)
-    if (montoMulta.trim() === '' || !Number.isFinite(amount) || amount < 0) {
-      next.montoMulta = 'Ingresa un monto válido (0 o mayor).'
-    }
-    setErrors(next)
-    if (Object.keys(next).length > 0) return
-
-    const payload = {
-      titulo: titulo.trim(),
-      fecha,
-      hora,
-      tipo,
-      montoMulta: amount.toFixed(2),
-      lugar: lugar.trim() || null,
-      descripcion: descripcion.trim() || null,
-    }
-
-    if (meeting) {
-      update.mutate(
-        { meetingId: meeting.id, input: payload },
-        { onSuccess: () => onSaved('Reunión actualizada correctamente.') },
-      )
-    } else {
-      create.mutate(payload, {
-        onSuccess: () => onSaved('Reunión creada en estado Programada. Ya puedes tomar asistencia.'),
-      })
-    }
-  }
-
-  const mutationError = create.error ?? update.error
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={isEdit ? 'Editar reunión' : 'Nueva reunión'}
-      description={
-        isEdit
-          ? 'Puedes ajustar la fecha, hora, tipo y la multa aplicable mientras la reunión no esté cerrada.'
-          : 'La reunión se crea en estado Programada y convoca automáticamente a todos los socios activos.'
-      }
-      size="lg"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancelar
-          </Button>
-          <Button icon={<Save size={15} />} loading={saving} onClick={submit}>
-            {isEdit ? 'Guardar cambios' : 'Crear reunión'}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        {mutationError ? <Alert tone="error">{getErrorMessage(mutationError)}</Alert> : null}
-
-        <Field
-          label="Título o motivo de la reunión"
-          required
-          error={errors.titulo}
-          hint="Ej. Asamblea General Ordinaria, Reunión Mensual de Socios."
-        >
-          <Input
-            value={titulo}
-            onChange={(event) => setTitulo(event.target.value)}
-            placeholder="Asamblea General Ordinaria…"
-            maxLength={180}
-          />
-        </Field>
-
-        <FormGrid cols={3}>
-          <Field label="Fecha" required error={errors.fecha}>
-            <Input type="date" value={fecha} onChange={(event) => setFecha(event.target.value)} />
-          </Field>
-          <Field label="Hora" required error={errors.hora}>
-            <Input type="time" value={hora} onChange={(event) => setHora(event.target.value)} />
-          </Field>
-          <Field label="Tipo" required>
-            <Select value={tipo} onChange={(event) => setTipo(event.target.value as SecretariatMeetingType)}>
-              <option value="ORDINARIA">Ordinaria</option>
-              <option value="EXTRAORDINARIA">Extraordinaria</option>
-            </Select>
-          </Field>
-        </FormGrid>
-
-        <FormGrid cols={2}>
-          <Field
-            label="Monto de multa aplicable (USD)"
-            required
-            error={errors.montoMulta}
-            hint={`Precargado desde Configuración -> Parámetros de la Caja (${money(configuredFineAmount)}). Editable si la reunión tiene una multa especial.`}
-          >
-            <Input
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              value={montoMulta}
-              onChange={(event) => setMontoMulta(event.target.value)}
-            />
-          </Field>
-          <Field label="Lugar (opcional)">
-            <Input
-              value={lugar}
-              onChange={(event) => setLugar(event.target.value)}
-              placeholder="Salón Comunal, plataforma virtual…"
-              maxLength={250}
-            />
-          </Field>
-        </FormGrid>
-
-        <Field label="Descripción o motivo ampliado (opcional)">
-          <Textarea
-            rows={3}
-            value={descripcion}
-            onChange={(event) => setDescripcion(event.target.value)}
-            placeholder="Detalle del orden del día o motivo de la convocatoria…"
-            maxLength={2000}
-          />
-        </Field>
-
-        {isEdit && meeting ? (
-          <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[#f8faf9] px-3 py-2 text-[11.5px] text-[var(--muted-foreground)]">
-            <Info size={14} />
-            Estado actual: <Badge tone={meetingEstadoTone(meeting.estado)}>{meetingEstadoLabel(meeting.estado)}</Badge>
-          </div>
-        ) : null}
-      </div>
-    </Modal>
   )
 }
 
@@ -959,9 +874,9 @@ function AttendanceTab({
           className="h-10 w-full sm:w-auto sm:min-w-80"
           value={meetingId}
           onChange={(event) => onMeetingChange(event.target.value)}
-          aria-label="Seleccionar reunión"
+          aria-label="Seleccionar convocatoria"
         >
-          <option value="">Selecciona una reunión para registrar asistencia…</option>
+          <option value="">Selecciona una convocatoria para registrar asistencia…</option>
           {(meetings.data ?? []).map((item) => (
             <option key={item.id} value={item.id}>
               {item.title} · {dateOnly(item.fecha)} · {meetingEstadoLabel(item.estado)}
@@ -995,8 +910,8 @@ function AttendanceTab({
 
       {!meetingId ? (
         <EmptyState
-          title="Selecciona una reunión"
-          description="Al abrir una reunión se cargan automáticamente todos los socios activos para registrar su estado de asistencia."
+          title="Selecciona una convocatoria"
+          description="Al abrir una convocatoria se cargan automáticamente todos los socios activos para registrar su estado de asistencia."
           icon={<Users size={18} />}
         />
       ) : null}
@@ -1026,7 +941,7 @@ function AttendanceTab({
               <li>
                 <strong>Falta / Multa:</strong> genera automáticamente una multa <strong>pendiente</strong> por{' '}
                 {money(fineAmount)}
-                {meeting.hasCustomFineAmount ? ' (multa especial de esta reunión)' : ' (valor de Parámetros de la Caja)'}.
+                {meeting.hasCustomFineAmount ? ' (multa especial de esta convocatoria)' : ' (valor de Parámetros de la Caja)'}.
               </li>
             </ul>
           </Alert>
@@ -1197,7 +1112,7 @@ function AttendanceTab({
                     {draft.status === 'unjustified_absent' ? (
                       <p className="rounded-lg border border-[#f0d2d1] bg-[#fbeceb] px-3 py-2 text-[11.5px] font-medium text-[#a8403c]">
                         Al guardar se generará automáticamente una multa pendiente por{' '}
-                        <strong>{money(fineAmount)}</strong> vinculada a {member.name} y a esta reunión.
+                        <strong>{money(fineAmount)}</strong> vinculada a {member.name} y a esta convocatoria.
                       </p>
                     ) : null}
                   </div>
@@ -1292,7 +1207,7 @@ function FinesTab() {
       <Card>
         <CardHeader
           title="Filtros de multas"
-          description="Filtra el historial por socio, reunión y estado."
+          description="Filtra el historial por socio, convocatoria y estado."
           icon={<Info size={16} />}
           actions={
             hasFilters ? (
@@ -1321,9 +1236,9 @@ function FinesTab() {
               ))}
             </Select>
           </Field>
-          <Field label="Reunión">
-            <Select value={meetingId} onChange={(event) => setMeetingId(event.target.value)} aria-label="Filtrar por reunión">
-              <option value="">Todas las reuniones</option>
+          <Field label="Convocatoria">
+            <Select value={meetingId} onChange={(event) => setMeetingId(event.target.value)} aria-label="Filtrar por convocatoria">
+              <option value="">Todas las convocatorias</option>
               {(meetings.data ?? []).map((meeting) => (
                 <option key={meeting.id} value={meeting.id}>
                   {meeting.title} · {dateOnly(meeting.fecha)}
@@ -1369,7 +1284,7 @@ function FinesTab() {
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[#f8faf9] text-[10px] uppercase tracking-wide text-[var(--muted-foreground)]">
                   <th className="px-4 py-2.5 font-bold">Socio</th>
-                  <th className="px-4 py-2.5 font-bold">Reunión</th>
+                  <th className="px-4 py-2.5 font-bold">Convocatoria</th>
                   <th className="px-4 py-2.5 font-bold">Monto</th>
                   <th className="px-4 py-2.5 font-bold">Estado</th>
                   <th className="px-4 py-2.5 font-bold">Pago / Resolución</th>
@@ -1790,7 +1705,7 @@ function ExonerateFineModal({
       open
       onClose={onClose}
       title="Justificar / Exonerar multa"
-      description="Para cuando el socio presenta su justificativo después de la reunión."
+      description="Para cuando el socio presenta su justificativo después de la convocatoria."
       size="lg"
       footer={
         <>
