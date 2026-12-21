@@ -20,6 +20,7 @@ import type {
   MemberDetail,
   MemberInitialCredentials,
   MemberListItem,
+  MemberStatus,
 } from '@/features/members/api'
 import {
   DEFAULT_AUTHORIZATION_TEXT,
@@ -29,7 +30,8 @@ import {
   formatFileSize,
   memberIdentityLabels,
   memberIdentityTypes,
-  memberStatusValues,
+  memberOperationalStatusValues,
+  memberTerminalStatusValues,
   normalizeIdentityType,
   todayLocalIso,
   toMemberPayload,
@@ -63,7 +65,7 @@ function createEmptyValues() {
     authorizationAccepted: false,
     termsAccepted: false,
     joinedOn: todayLocalIso(),
-    status: 'active' as (typeof memberStatusValues)[number],
+    status: 'active' as MemberStatus,
     recommendedByMemberId: '',
     initialContributionMethod: 'cash' as 'cash' | 'bank_transfer',
     initialContributionReference: '',
@@ -192,6 +194,24 @@ export function MemberFormDialog({
 
   const form = useZodForm(isEdit ? updateMemberSchema : createMemberSchema, initial)
   const maxBirthDate = useMemo(() => maxBirthDateForAdult(), [])
+  const statusLocked =
+    isEdit &&
+    Boolean(
+      member &&
+        (memberTerminalStatusValues as readonly string[]).includes(member.member.status),
+    )
+  const statusOptions = useMemo<MemberStatus[]>(() => {
+    const operational: MemberStatus[] = [...memberOperationalStatusValues]
+
+    if (!isEdit || !member) return operational
+
+    const currentStatus = member.member.status
+    if (statusLocked) return [currentStatus]
+
+    return operational.includes(currentStatus)
+      ? operational
+      : [currentStatus, ...operational]
+  }, [isEdit, member, statusLocked])
 
   const needsRepresentative = form.values.isSocio15Septiembre === 'no'
   const representativeMembers = useMembers(
@@ -661,37 +681,46 @@ export function MemberFormDialog({
                   onChange={(event) => form.setValue('joinedOn', event.target.value)}
                 />
               </Field>
-              {!isEdit ? (
-                <Field label="Estado inicial" error={form.errors.status}>
-                  <Select
-                    value={form.values.status}
-                    onChange={(event) =>
-                      form.setValue(
-                        'status',
-                        event.target.value as (typeof memberStatusValues)[number],
-                      )
-                    }
-                  >
-                    {memberStatusValues.map((status) => (
-                      <option key={status} value={status}>
-                        {statusLabel(status)}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              ) : (
-                <Field label="Socio patrocinador / referente">
-                  <Input
-                    disabled
-                    value={
-                      member?.member.recommendedBy
-                        ? `${member.member.recommendedBy.memberCode} · ${member.member.recommendedBy.name}`
-                        : 'Fundador (sin patrocinador)'
-                    }
-                  />
-                </Field>
-              )}
+              <Field
+                label="Estado del socio"
+                required
+                error={form.errors.status}
+                hint={
+                  isEdit
+                    ? statusLocked
+                      ? 'El estado actual es terminal y no admite cambios desde este formulario.'
+                      : 'Selecciona Inactivo si el socio ya no pertenece a la Caja, o Activo para reactivarlo. El cambio conserva su historial.'
+                    : 'Por defecto el socio se registra como Activo. Puedes crearlo como Inactivo si corresponde.'
+                }
+              >
+                <Select
+                  value={form.values.status}
+                  disabled={statusLocked}
+                  onChange={(event) =>
+                    form.setValue('status', event.target.value as MemberStatus)
+                  }
+                >
+                  {statusOptions.map((status) => (
+                    <option key={status} value={status}>
+                      {statusLabel(status)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </FormGrid>
+
+            {isEdit ? (
+              <Field label="Socio patrocinador / referente">
+                <Input
+                  disabled
+                  value={
+                    member?.member.recommendedBy
+                      ? `${member.member.recommendedBy.memberCode} · ${member.member.recommendedBy.name}`
+                      : 'Fundador (sin patrocinador)'
+                  }
+                />
+              </Field>
+            ) : null}
           </section>
 
           {/* 2. Información complementaria de asociación */}

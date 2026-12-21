@@ -15,9 +15,9 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import type { MemberListItem } from '@/features/members/api'
 import { dateOnly, statusLabel, initials } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
-import { identityTypeLabel } from '@/features/members/schemas'
+import { identityTypeLabel, memberStatusValues } from '@/features/members/schemas'
 
-const statuses = ['', 'pending', 'active', 'warning', 'suspended', 'withdrawn', 'deceased']
+const statuses = ['', ...memberStatusValues]
 
 export default function MembersPage() {
   const [page, setPage] = useState(1)

@@ -1,7 +1,14 @@
 import { apiClient } from '@/lib/apiClient'
 import type { ApiEnvelope, PaginationMeta } from '@/types/api'
 
-export type MemberStatus = 'pending' | 'active' | 'warning' | 'suspended' | 'withdrawn' | 'deceased'
+export type MemberStatus =
+  | 'pending'
+  | 'active'
+  | 'warning'
+  | 'suspended'
+  | 'withdrawn'
+  | 'deceased'
+  | 'inactivo_liquidado'
 
 export type MemberListItem = {
   id: string

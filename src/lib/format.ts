@@ -24,7 +24,7 @@ const statusLabels: Record<string, string> = {
   inactive: 'Inactivo',
   warning: 'En advertencia',
   suspended: 'Suspendido',
-  withdrawn: 'Retirado',
+  withdrawn: 'Inactivo',
   deceased: 'Fallecido',
   pending: 'Pendiente / En revisión',
   inactivo_liquidado: 'Inactivo liquidado',
@@ -158,6 +158,7 @@ export function statusTone(value: string | null | undefined): Tone {
     case 'recibida_comite':
       return 'amber'
     case 'inactivo_liquidado':
+    case 'withdrawn':
       return 'gray'
     case 'warning':
     case 'pending':
@@ -184,7 +185,6 @@ export function statusTone(value: string | null | undefined): Tone {
     case 'failure':
     case 'denied':
     case 'suspended':
-    case 'withdrawn':
     case 'deceased':
     case 'written_off':
     case 'expired':

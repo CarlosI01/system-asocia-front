@@ -4,7 +4,24 @@ import { z } from 'zod'
 /* Catálogos y validaciones compartidas del Módulo 1 de Socios         */
 /* ------------------------------------------------------------------ */
 
-export const memberStatusValues = ['pending', 'active', 'warning', 'suspended', 'withdrawn', 'deceased'] as const
+export const memberStatusValues = [
+  'pending',
+  'active',
+  'warning',
+  'suspended',
+  'withdrawn',
+  'deceased',
+  'inactivo_liquidado',
+] as const
+
+/**
+ * Estados operativos del selector de alta/edición:
+ * - Activo -> `active` (enum real de core.member_status).
+ * - Inactivo -> `withdrawn` (baja/retiro; permite reingreso a `active`).
+ * No se crean estados nuevos: `inactivo_liquidado` queda reservado para liquidaciones.
+ */
+export const memberOperationalStatusValues = ['active', 'withdrawn'] as const
+export const memberTerminalStatusValues = ['deceased', 'inactivo_liquidado'] as const
 
 export const memberIdentityTypes = ['CEDULA', 'PASAPORTE', 'RUC'] as const
 export type MemberIdentityType = (typeof memberIdentityTypes)[number]
@@ -265,6 +282,7 @@ export const createMemberSchema = memberBaseSchema
 
 export const updateMemberSchema = memberBaseSchema
   .extend({
+    status: z.enum(memberStatusValues),
     version: z.coerce.number().int().min(1),
   })
   .superRefine((data, ctx) => {
@@ -361,6 +379,7 @@ export function toMemberPayload(input: CreateMemberForm | UpdateMemberForm, isEd
     payload.initialContributionReference =
       createInput.initialContributionReference?.trim() || undefined
   } else {
+    payload.status = (input as UpdateMemberForm).status
     payload.version = (input as UpdateMemberForm).version
   }
 
