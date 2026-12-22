@@ -99,6 +99,19 @@ function createInitialValues(): CreditRequestValues {
   return { ...BASE_VALUES, fecha: todayIso() }
 }
 
+const TIPO_CREDITO_OPTIONS = ['Crédito Productivo', 'Crédito Emergente'] as const
+const ESTADO_CIVIL_OPTIONS = [
+  'Soltero/a',
+  'Casado/a',
+  'Unión libre',
+  'Divorciado/a',
+  'Viudo/a',
+] as const
+
+function requiresSpouse(estadoCivil: string): boolean {
+  return estadoCivil === 'Casado/a' || estadoCivil === 'Unión libre'
+}
+
 function calculateAge(birthDate: string | null): string {
   if (!birthDate) return ''
   const birth = new Date(birthDate)
@@ -158,6 +171,46 @@ export default function CreditRequestForm() {
     setValues((current) => ({ ...current, [field]: value }))
   }
 
+  function updateSolicitanteEstadoCivil(value: string) {
+    setValues((current) =>
+      requiresSpouse(value)
+        ? { ...current, solicitante_estado_civil: value }
+        : {
+            ...current,
+            solicitante_estado_civil: value,
+            solicitante_conyuge: '',
+            solicitante_actividad_conyuge: '',
+          },
+    )
+  }
+
+  function updateGaranteEstadoCivil(value: string) {
+    setValues((current) =>
+      requiresSpouse(value)
+        ? { ...current, garante_estado_civil: value }
+        : {
+            ...current,
+            garante_estado_civil: value,
+            garante_conyuge: '',
+            garante_actividad_conyuge: '',
+          },
+    )
+  }
+
+  function updateDesembolso(value: CreditRequestValues['desembolso']) {
+    setValues((current) =>
+      value === 'transferencia'
+        ? { ...current, desembolso: value }
+        : {
+            ...current,
+            desembolso: value,
+            institucion_financiera: '',
+            tipo_cuenta: '',
+            numero_cuenta: '',
+          },
+    )
+  }
+
   function selectMember(memberId: string) {
     prefilledMemberRef.current = null
     setSelectedMemberId(memberId)
@@ -177,11 +230,30 @@ export default function CreditRequestForm() {
     setError('')
     setSuccess('')
     setGenerating(true)
+    const effectiveValues: CreditRequestValues = {
+      ...values,
+      solicitante_conyuge: requiresSpouse(values.solicitante_estado_civil)
+        ? values.solicitante_conyuge
+        : '',
+      solicitante_actividad_conyuge: requiresSpouse(values.solicitante_estado_civil)
+        ? values.solicitante_actividad_conyuge
+        : '',
+      garante_conyuge: requiresSpouse(values.garante_estado_civil)
+        ? values.garante_conyuge
+        : '',
+      garante_actividad_conyuge: requiresSpouse(values.garante_estado_civil)
+        ? values.garante_actividad_conyuge
+        : '',
+      institucion_financiera:
+        values.desembolso === 'transferencia' ? values.institucion_financiera : '',
+      tipo_cuenta: values.desembolso === 'transferencia' ? values.tipo_cuenta : '',
+      numero_cuenta: values.desembolso === 'transferencia' ? values.numero_cuenta : '',
+    }
     try {
-      const bytes = await generateCreditRequestPdf(values)
+      const bytes = await generateCreditRequestPdf(effectiveValues)
       const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
       const url = URL.createObjectURL(blob)
-      const fileName = creditRequestPdfFileName(values)
+      const fileName = creditRequestPdfFileName(effectiveValues)
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download = fileName
@@ -201,6 +273,8 @@ export default function CreditRequestForm() {
 
   const members = membersQuery.data ?? []
   const isTransfer = values.desembolso === 'transferencia'
+  const solicitanteRequiresSpouse = requiresSpouse(values.solicitante_estado_civil)
+  const garanteRequiresSpouse = requiresSpouse(values.garante_estado_civil)
 
   return (
     <div className="space-y-4">
@@ -272,7 +346,7 @@ export default function CreditRequestForm() {
               ))}
             </Select>
           </Field>
-          <Field label="Usuario N°" htmlFor="usuario_numero">
+          <Field label="Usuario No" htmlFor="usuario_numero">
             <Input
               id="usuario_numero"
               name="usuario_numero"
@@ -280,7 +354,7 @@ export default function CreditRequestForm() {
               onChange={(event) => update('usuario_numero', event.target.value)}
             />
           </Field>
-          <Field label="Solicitud N°" htmlFor="solicitud_numero">
+          <Field label="Solicitud No" htmlFor="solicitud_numero">
             <Input
               id="solicitud_numero"
               name="solicitud_numero"
@@ -289,12 +363,19 @@ export default function CreditRequestForm() {
             />
           </Field>
           <Field label="Tipo de crédito" htmlFor="tipo_credito">
-            <Input
+            <Select
               id="tipo_credito"
               name="tipo_credito"
               value={values.tipo_credito}
               onChange={(event) => update('tipo_credito', event.target.value)}
-            />
+            >
+              <option value="">Selecciona…</option>
+              {TIPO_CREDITO_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Fecha" htmlFor="fecha">
             <Input
@@ -338,11 +419,12 @@ export default function CreditRequestForm() {
             value={values.solicitante_edad}
             onChange={(value) => update('solicitante_edad', value)}
           />
-          <TextInput
+          <SelectInput
             label="Estado civil"
             name="solicitante_estado_civil"
             value={values.solicitante_estado_civil}
-            onChange={(value) => update('solicitante_estado_civil', value)}
+            onChange={updateSolicitanteEstadoCivil}
+            options={ESTADO_CIVIL_OPTIONS}
           />
           <TextInput
             label="N° de hijos"
@@ -362,18 +444,22 @@ export default function CreditRequestForm() {
             value={values.solicitante_actividad}
             onChange={(value) => update('solicitante_actividad', value)}
           />
-          <TextInput
-            label="Cónyuge"
-            name="solicitante_conyuge"
-            value={values.solicitante_conyuge}
-            onChange={(value) => update('solicitante_conyuge', value)}
-          />
-          <TextInput
-            label="Actividad del cónyuge"
-            name="solicitante_actividad_conyuge"
-            value={values.solicitante_actividad_conyuge}
-            onChange={(value) => update('solicitante_actividad_conyuge', value)}
-          />
+          {solicitanteRequiresSpouse ? (
+            <>
+              <TextInput
+                label="Nombre del esposo/a"
+                name="solicitante_conyuge"
+                value={values.solicitante_conyuge}
+                onChange={(value) => update('solicitante_conyuge', value)}
+              />
+              <TextInput
+                label="Actividad del esposo/a"
+                name="solicitante_actividad_conyuge"
+                value={values.solicitante_actividad_conyuge}
+                onChange={(value) => update('solicitante_actividad_conyuge', value)}
+              />
+            </>
+          ) : null}
           <TextInput
             label="Domicilio"
             name="solicitante_domicilio"
@@ -409,7 +495,7 @@ export default function CreditRequestForm() {
               name="desembolso"
               value={values.desembolso}
               onChange={(value) =>
-                update('desembolso', value as CreditRequestValues['desembolso'])
+                updateDesembolso(value as CreditRequestValues['desembolso'])
               }
               options={[
                 { value: 'efectivo', label: 'Efectivo' },
@@ -433,60 +519,46 @@ export default function CreditRequestForm() {
           />
         </FormGrid>
 
-        <div
-          className={cn(
-            'mt-4 rounded-xl border p-4 transition-colors',
-            isTransfer
-              ? 'border-[var(--primary)] bg-[#f2f9f5] ring-2 ring-[rgba(45,106,79,0.14)]'
-              : 'border-[var(--border)] bg-[#fafbfa]',
-          )}
-        >
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Building2
-              size={15}
-              className={isTransfer ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}
-            />
-            <p className="text-xs font-semibold text-[var(--foreground)]">
-              Datos bancarios para transferencia
-            </p>
-            {isTransfer ? (
+        {isTransfer ? (
+          <div className="mt-4 rounded-xl border border-[var(--primary)] bg-[#f2f9f5] p-4 ring-2 ring-[rgba(45,106,79,0.14)] transition-colors">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <Building2 size={15} className="text-[var(--primary)]" />
+              <p className="text-xs font-semibold text-[var(--foreground)]">
+                Datos bancarios para transferencia
+              </p>
               <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--primary)]">
                 Habilitado para transferencia
               </span>
-            ) : (
-              <span className="text-[11px] text-[var(--muted-foreground)]">
-                Se resaltan al elegir “Transferencia”.
-              </span>
-            )}
-          </div>
-          <FormGrid cols={3}>
-            <TextInput
-              label="Institución financiera"
-              name="institucion_financiera"
-              value={values.institucion_financiera}
-              onChange={(value) => update('institucion_financiera', value)}
-            />
-            <Field label="Tipo de cuenta">
-              <RadioGroup
-                name="tipo_cuenta"
-                value={values.tipo_cuenta}
-                onChange={(value) =>
-                  update('tipo_cuenta', value as CreditRequestValues['tipo_cuenta'])
-                }
-                options={[
-                  { value: 'ahorro', label: 'Ahorro' },
-                  { value: 'corriente', label: 'Corriente' },
-                ]}
+            </div>
+            <FormGrid cols={3}>
+              <TextInput
+                label="Nombre de institución financiera"
+                name="institucion_financiera"
+                value={values.institucion_financiera}
+                onChange={(value) => update('institucion_financiera', value)}
               />
-            </Field>
-            <TextInput
-              label="Número de cuenta"
-              name="numero_cuenta"
-              value={values.numero_cuenta}
-              onChange={(value) => update('numero_cuenta', value)}
-            />
-          </FormGrid>
-        </div>
+              <Field label="Tipo de cuenta">
+                <RadioGroup
+                  name="tipo_cuenta"
+                  value={values.tipo_cuenta}
+                  onChange={(value) =>
+                    update('tipo_cuenta', value as CreditRequestValues['tipo_cuenta'])
+                  }
+                  options={[
+                    { value: 'ahorro', label: 'Ahorro' },
+                    { value: 'corriente', label: 'Corriente' },
+                  ]}
+                />
+              </Field>
+              <TextInput
+                label="No. de cuenta"
+                name="numero_cuenta"
+                value={values.numero_cuenta}
+                onChange={(value) => update('numero_cuenta', value)}
+              />
+            </FormGrid>
+          </div>
+        ) : null}
       </SectionCard>
 
       <SectionCard
@@ -534,11 +606,12 @@ export default function CreditRequestForm() {
             value={values.garante_edad}
             onChange={(value) => update('garante_edad', value)}
           />
-          <TextInput
+          <SelectInput
             label="Estado civil"
             name="garante_estado_civil"
             value={values.garante_estado_civil}
-            onChange={(value) => update('garante_estado_civil', value)}
+            onChange={updateGaranteEstadoCivil}
+            options={ESTADO_CIVIL_OPTIONS}
           />
           <TextInput
             label="N° de hijos"
@@ -558,18 +631,22 @@ export default function CreditRequestForm() {
             value={values.garante_actividad}
             onChange={(value) => update('garante_actividad', value)}
           />
-          <TextInput
-            label="Cónyuge"
-            name="garante_conyuge"
-            value={values.garante_conyuge}
-            onChange={(value) => update('garante_conyuge', value)}
-          />
-          <TextInput
-            label="Actividad del cónyuge"
-            name="garante_actividad_conyuge"
-            value={values.garante_actividad_conyuge}
-            onChange={(value) => update('garante_actividad_conyuge', value)}
-          />
+          {garanteRequiresSpouse ? (
+            <>
+              <TextInput
+                label="Nombre del esposo/a"
+                name="garante_conyuge"
+                value={values.garante_conyuge}
+                onChange={(value) => update('garante_conyuge', value)}
+              />
+              <TextInput
+                label="Actividad del esposo/a"
+                name="garante_actividad_conyuge"
+                value={values.garante_actividad_conyuge}
+                onChange={(value) => update('garante_actividad_conyuge', value)}
+              />
+            </>
+          ) : null}
           <TextInput
             label="Domicilio"
             name="garante_domicilio"
@@ -791,6 +868,42 @@ function TextInput({
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
       />
+    </Field>
+  )
+}
+
+function SelectInput({
+  label,
+  name,
+  value,
+  onChange,
+  options,
+  placeholder = 'Selecciona…',
+  className,
+}: {
+  label: string
+  name: keyof CreditRequestValues
+  value: string
+  onChange: (value: string) => void
+  options: readonly string[]
+  placeholder?: string
+  className?: string
+}) {
+  return (
+    <Field label={label} htmlFor={name} className={className}>
+      <Select
+        id={name}
+        name={name}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </Select>
     </Field>
   )
 }

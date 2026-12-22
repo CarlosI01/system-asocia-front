@@ -383,12 +383,29 @@ function drawHeader(
   values: CreditRequestValues,
   fonts: PdfFonts,
 ): number {
-  const topY = 806
-  const height = 28
+  const title = 'SOLICITUD DE CREDITO DE LA CAJA DE AHORRO INNOVACION DEL AGRO'
+  const titleSize = 11.5
+  const titleWidth = fonts.bold.widthOfTextAtSize(title, titleSize)
+  page.drawText(title, {
+    x: (PAGE_WIDTH - titleWidth) / 2,
+    y: 806,
+    size: titleSize,
+    font: fonts.bold,
+    color: BLACK,
+  })
+  page.drawLine({
+    start: { x: MARGIN, y: 801 },
+    end: { x: PAGE_WIDTH - MARGIN, y: 801 },
+    thickness: 1.1,
+    color: BLACK,
+  })
+
+  const topY = 792
+  const height = 26
   const bottomY = topY - height
   const columns = [
-    { label: 'USUARIO N°', value: values.usuario_numero, width: 112 },
-    { label: 'SOLICITUD N°', value: values.solicitud_numero, width: 126 },
+    { label: 'USUARIO No', value: values.usuario_numero, width: 112 },
+    { label: 'SOLICITUD No', value: values.solicitud_numero, width: 126 },
     { label: 'TIPO DE CRÉDITO', value: values.tipo_credito, width: 156 },
     { label: 'FECHA', value: formatDateForPdf(values.fecha), width: 0 },
   ]
@@ -407,7 +424,7 @@ function drawHeader(
     })
     page.drawText(column.label, {
       x: x + 4,
-      y: bottomY + 18,
+      y: bottomY + 17,
       size: 6.2,
       font: fonts.bold,
       color: BLACK,
@@ -425,24 +442,7 @@ function drawHeader(
     x += column.width
   }
 
-  const title = 'SOLICITUD DE CREDITO DE LA CAJA DE AHORRO INNOVACION DEL AGRO'
-  const titleSize = 11.5
-  const titleWidth = fonts.bold.widthOfTextAtSize(title, titleSize)
-  page.drawText(title, {
-    x: (PAGE_WIDTH - titleWidth) / 2,
-    y: 760,
-    size: titleSize,
-    font: fonts.bold,
-    color: BLACK,
-  })
-  page.drawLine({
-    start: { x: MARGIN, y: 755 },
-    end: { x: PAGE_WIDTH - MARGIN, y: 755 },
-    thickness: 1.1,
-    color: BLACK,
-  })
-
-  return 746
+  return 756
 }
 
 function drawSignatureBoxes(
