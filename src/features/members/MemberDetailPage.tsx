@@ -25,7 +25,12 @@ import {
   ACTIVE_ACCOUNT_TYPE,
   isVisibleAccountType,
 } from '@/lib/agroMappers'
-import { membersApi, type MemberDocument, type MemberInitialCredentials } from '@/features/members/api'
+import {
+  membersApi,
+  type MemberDocument,
+  type MemberInitialCredentials,
+  type MemberSavingsHistoryMovement,
+} from '@/features/members/api'
 import {
   DEFAULT_AUTHORIZATION_TEXT,
   DEFAULT_TERMS_TEXT,
@@ -132,6 +137,14 @@ export default function MemberDetailPage() {
   const configuredInitialContribution =
     configurationQuery.data?.montoAportacionInicial ??
     configurationQuery.data?.initialContributionAmount
+  const historyMovements = savingsHistory.data?.movements ?? []
+  const totalSavingsOnly = historyMovements
+    .filter((movement) => movement.type.toLowerCase() !== 'initial_contribution')
+    .reduce((sum, movement) => sum + Number(movement.amount || 0), 0)
+  const initialContributionPaid = savingsHistory.data?.summary.initialContributionDate
+    ? Number(savingsHistory.data.summary.initialContributionAmount || 0)
+    : 0
+  const totalGeneral = initialContributionPaid + totalSavingsOnly
   // El interés pendiente solo tiene sentido si el socio mantiene un crédito
   // aprobado, desembolsado o activo (incluye créditos en mora).
   const hasApprovedOrActiveLoan = (data?.financial.loans.activeOrApproved ?? 0) > 0
@@ -367,8 +380,8 @@ export default function MemberDetailPage() {
 
           <Card className="overflow-hidden">
             <CardHeader
-              title="Ahorros e historial"
-              description="Aporte inicial y movimientos de ahorro registrados por fecha."
+              title="Aporte Inicial e historial de ahorros"
+              description="Aporte Inicial (pago único) y movimientos de ahorro registrados por fecha."
               icon={<PiggyBank size={16} />}
             />
             <div className="p-4">
@@ -383,7 +396,7 @@ export default function MemberDetailPage() {
                 <>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <StatCard
-                      label="Aporte inicial"
+                      label="Aporte Inicial"
                       value={
                         savingsHistory.data.summary.initialContributionDate
                           ? money(savingsHistory.data.summary.initialContributionAmount)
@@ -402,26 +415,26 @@ export default function MemberDetailPage() {
                       }
                     />
                     <StatCard
-                      label="Total ahorrado"
-                      value={money(savingsHistory.data.summary.totalSavings)}
+                      label="Total en Ahorros"
+                      value={money(totalSavingsOnly)}
                       icon={<PiggyBank size={15} />}
                       tone="blue"
-                      hint="Suma neta de movimientos registrados"
+                      hint="Suma de los ahorros acumulados"
                     />
                     <StatCard
-                      label="Número de movimientos"
-                      value={number(savingsHistory.data.summary.movementsCount)}
+                      label="Total General"
+                      value={money(totalGeneral)}
                       icon={<History size={15} />}
                       tone="violet"
-                      hint="Fechas y montos del historial"
+                      hint="Aporte Inicial + Ahorros"
                     />
                   </div>
 
                   {savingsHistory.data.movements.length === 0 ? (
                     <p className="mt-4 rounded-xl border border-dashed border-[var(--border)] bg-[#fafbfa] px-4 py-5 text-center text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
-                      Este socio aún no tiene aporte inicial ni ahorros registrados.
+                      Este socio aún no tiene Aporte Inicial ni Ahorros registrados.
                       {configuredInitialContribution
-                        ? ` El aporte inicial configurado es ${money(configuredInitialContribution)} y permanece pendiente de registro.`
+                        ? ` El Aporte Inicial configurado es ${money(configuredInitialContribution)} y permanece pendiente de registro.`
                         : ''}
                     </p>
                   ) : (
@@ -454,7 +467,7 @@ export default function MemberDetailPage() {
                                 {money(movement.amount)}
                               </td>
                               <td className="px-4 py-3 text-[var(--muted-foreground)]">
-                                <p>{movement.description || 'Sin observación'}</p>
+                                <p>{savingsMovementDescription(movement)}</p>
                                 {movement.reference ? (
                                   <p className="mt-0.5 font-mono text-[10.5px] text-[var(--foreground)]">
                                     Ref. {movement.reference}
@@ -720,19 +733,19 @@ export default function MemberDetailPage() {
 function savingsMovementLabel(type: string | null | undefined): string {
   switch ((type ?? '').toLowerCase()) {
     case 'initial_contribution':
-      return 'Aporte inicial'
+      return 'Aporte Inicial'
     case 'contribution':
-      return 'Aporte mensual'
+      return 'Ahorro Mensual'
     case 'contribution_reversal':
-      return 'Reverso de aporte'
+      return 'Reverso de Ahorro'
     case 'deposit':
-      return 'Depósito'
+      return 'Ahorro'
     case 'withdrawal':
       return 'Retiro'
     case 'voluntary_deposit':
-      return 'Depósito fondo voluntario'
+      return 'Ahorro'
     case 'voluntary_withdrawal':
-      return 'Retiro fondo voluntario'
+      return 'Retiro'
     case 'profit_distribution':
       return 'Rendimiento'
     case 'liquidation_withdrawal':
@@ -740,6 +753,49 @@ function savingsMovementLabel(type: string | null | undefined): string {
     default:
       return statusLabel(type)
   }
+}
+
+const SAVINGS_MONTHS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+] as const
+
+function savingsMonthYear(value: string): string {
+  const [yearValue, monthValue] = value.slice(0, 7).split('-').map(Number)
+  if (!yearValue || !monthValue || monthValue < 1 || monthValue > 12) return value
+  return `${SAVINGS_MONTHS[monthValue - 1]} ${yearValue}`
+}
+
+function savingsMovementDescription(movement: MemberSavingsHistoryMovement): string {
+  const raw = movement.description?.trim() ?? ''
+  const type = movement.type.toLowerCase()
+
+  if (type === 'initial_contribution') {
+    return 'Pago único de ingreso'
+  }
+
+  if (type === 'contribution' || type === 'deposit' || type === 'voluntary_deposit') {
+    const period = raw.match(/\d{4}-\d{2}/)?.[0] ?? movement.date
+    return `Ahorro — ${savingsMonthYear(period)}`
+  }
+
+  const normalized = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (/aportaci[oó]n(\s+hist[oó]rica)?/.test(normalized)) {
+    const period = raw.match(/\d{4}-\d{2}/)?.[0] ?? movement.date
+    return `Ahorro — ${savingsMonthYear(period)}`
+  }
+
+  return raw || 'Sin observación'
 }
 
 function AccountCard({
