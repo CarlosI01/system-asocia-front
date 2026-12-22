@@ -92,7 +92,50 @@ const BASE_VALUES: CreditRequestValues = {
 }
 
 function createInitialValues(): CreditRequestValues {
-  return { ...BASE_VALUES, fecha: todayIso() }
+  return {
+    ...BASE_VALUES,
+    fecha: todayIso(),
+    solicitud_numero: peekNextSolicitudNumero(),
+  }
+}
+
+const CREDIT_REQUEST_SEQ_KEY = 'asocia_credit_request_seq'
+const CREDIT_REQUEST_YEAR_KEY = 'asocia_credit_request_year'
+
+function formatSolicitudNumero(year: number, sequence: number): string {
+  return `SOL-${year}-${String(sequence).padStart(4, '0')}`
+}
+
+function readCurrentSequence(year: number): number {
+  if (typeof window === 'undefined') return 0
+  try {
+    const storedYear = window.localStorage.getItem(CREDIT_REQUEST_YEAR_KEY)
+    if (storedYear && storedYear !== String(year)) return 0
+    const parsed = Number(window.localStorage.getItem(CREDIT_REQUEST_SEQ_KEY) ?? '0')
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0
+  } catch {
+    return 0
+  }
+}
+
+function getNextSolicitudCandidate(): { year: number; sequence: number; code: string } {
+  const year = new Date().getFullYear()
+  const sequence = readCurrentSequence(year) + 1
+  return { year, sequence, code: formatSolicitudNumero(year, sequence) }
+}
+
+function peekNextSolicitudNumero(): string {
+  return getNextSolicitudCandidate().code
+}
+
+function commitSolicitudSequence(year: number, sequence: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(CREDIT_REQUEST_SEQ_KEY, String(sequence))
+    window.localStorage.setItem(CREDIT_REQUEST_YEAR_KEY, String(year))
+  } catch {
+    // Si el almacenamiento local no está disponible, el formulario sigue funcionando.
+  }
 }
 
 const TIPO_CREDITO_OPTIONS = ['Crédito Productivo', 'Crédito Emergente'] as const
@@ -226,8 +269,10 @@ export default function CreditRequestForm() {
     setError('')
     setSuccess('')
     setGenerating(true)
+    const solicitudCandidate = getNextSolicitudCandidate()
     const effectiveValues: CreditRequestValues = {
       ...values,
+      solicitud_numero: solicitudCandidate.code,
       solicitante_conyuge: requiresSpouse(values.solicitante_estado_civil)
         ? values.solicitante_conyuge
         : '',
@@ -247,6 +292,11 @@ export default function CreditRequestForm() {
     }
     try {
       const bytes = await generateCreditRequestPdf(effectiveValues)
+      commitSolicitudSequence(solicitudCandidate.year, solicitudCandidate.sequence)
+      setValues((current) => ({
+        ...current,
+        solicitud_numero: solicitudCandidate.code,
+      }))
       const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
       const url = URL.createObjectURL(blob)
       const fileName = creditRequestPdfFileName(effectiveValues)
@@ -350,12 +400,18 @@ export default function CreditRequestForm() {
               onChange={(event) => update('usuario_numero', event.target.value)}
             />
           </Field>
-          <Field label="Solicitud No" htmlFor="solicitud_numero">
+          <Field
+            label="Solicitud No"
+            htmlFor="solicitud_numero"
+            hint="Se genera automáticamente con el correlativo anual (SOL-AAAA-####)."
+          >
             <Input
               id="solicitud_numero"
               name="solicitud_numero"
               value={values.solicitud_numero}
-              onChange={(event) => update('solicitud_numero', event.target.value)}
+              readOnly
+              aria-readonly="true"
+              className="cursor-default bg-[var(--muted)] font-mono font-semibold"
             />
           </Field>
           <Field label="Tipo de crédito" htmlFor="tipo_credito">
