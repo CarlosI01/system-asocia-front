@@ -55,7 +55,6 @@ const BASE_VALUES: CreditRequestValues = {
   plazo: '',
   desembolso: 'efectivo',
   destino_credito: '',
-  destino_credito_continuacion: '',
   institucion_financiera: '',
   tipo_cuenta: '',
   numero_cuenta: '',
@@ -82,9 +81,6 @@ const BASE_VALUES: CreditRequestValues = {
   prenda_modelo_2: '',
 
   observaciones: '',
-  observaciones_continuacion: '',
-  comite_observacion: '',
-  comite_observacion_continuacion: '',
   comite_1_nombre: '',
   comite_1_cedula: '',
   comite_2_nombre: '',
@@ -510,13 +506,6 @@ export default function CreditRequestForm() {
             onChange={(value) => update('destino_credito', value)}
             className="sm:col-span-2"
           />
-          <TextInput
-            label="Destino del crédito (continuación)"
-            name="destino_credito_continuacion"
-            value={values.destino_credito_continuacion}
-            onChange={(value) => update('destino_credito_continuacion', value)}
-            className="sm:col-span-2"
-          />
         </FormGrid>
 
         {isTransfer ? (
@@ -682,12 +671,7 @@ export default function CreditRequestForm() {
             value={values.prenda_marca}
             onChange={(value) => update('prenda_marca', value)}
           />
-          <TextInput
-            label="Modelo"
-            name="prenda_modelo"
-            value={values.prenda_modelo}
-            onChange={(value) => update('prenda_modelo', value)}
-          />
+
           <TextInput
             label="Serie"
             name="prenda_serie"
@@ -701,6 +685,12 @@ export default function CreditRequestForm() {
             onChange={(value) => update('prenda_valor', value)}
           />
           <TextInput
+              label="Modelo"
+              name="prenda_modelo"
+              value={values.prenda_modelo}
+              onChange={(value) => update('prenda_modelo', value)}
+          />
+          <TextInput
             label="Modelo 2"
             name="prenda_modelo_2"
             value={values.prenda_modelo_2}
@@ -711,7 +701,7 @@ export default function CreditRequestForm() {
 
       <SectionCard
         title="6. Observaciones y Comité de Crédito"
-        description="Observaciones generales, notas del comité y datos de los integrantes del Comité de Crédito."
+        description="Observaciones generales y datos de los integrantes del Comité de Crédito."
         icon={<Users size={16} />}
       >
         <FormGrid>
@@ -722,45 +712,6 @@ export default function CreditRequestForm() {
               rows={3}
               value={values.observaciones}
               onChange={(event) => update('observaciones', event.target.value)}
-            />
-          </Field>
-          <Field
-            label="Observaciones (continuación)"
-            htmlFor="observaciones_continuacion"
-            className="sm:col-span-2"
-          >
-            <Textarea
-              id="observaciones_continuacion"
-              name="observaciones_continuacion"
-              rows={2}
-              value={values.observaciones_continuacion}
-              onChange={(event) => update('observaciones_continuacion', event.target.value)}
-            />
-          </Field>
-          <Field
-            label="Observación del Comité de Crédito"
-            htmlFor="comite_observacion"
-            className="sm:col-span-2"
-          >
-            <Textarea
-              id="comite_observacion"
-              name="comite_observacion"
-              rows={2}
-              value={values.comite_observacion}
-              onChange={(event) => update('comite_observacion', event.target.value)}
-            />
-          </Field>
-          <Field
-            label="Observación del Comité (continuación)"
-            htmlFor="comite_observacion_continuacion"
-            className="sm:col-span-2"
-          >
-            <Textarea
-              id="comite_observacion_continuacion"
-              name="comite_observacion_continuacion"
-              rows={2}
-              value={values.comite_observacion_continuacion}
-              onChange={(event) => update('comite_observacion_continuacion', event.target.value)}
             />
           </Field>
         </FormGrid>

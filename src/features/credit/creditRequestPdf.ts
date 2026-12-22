@@ -25,7 +25,6 @@ export type CreditRequestValues = {
   plazo: string
   desembolso: CreditRequestDesembolso
   destino_credito: string
-  destino_credito_continuacion: string
   institucion_financiera: string
   tipo_cuenta: CreditRequestTipoCuenta
   numero_cuenta: string
@@ -52,9 +51,6 @@ export type CreditRequestValues = {
   prenda_modelo_2: string
 
   observaciones: string
-  observaciones_continuacion: string
-  comite_observacion: string
-  comite_observacion_continuacion: string
   comite_1_nombre: string
   comite_1_cedula: string
   comite_2_nombre: string
@@ -193,6 +189,20 @@ function wrapText(
   return lines.length > 0 ? lines : ['']
 }
 
+function splitIntoLines(
+  value: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const lines = wrapText(value, font, size, maxWidth)
+  if (lines.length <= maxLines) return lines
+  const head = lines.slice(0, maxLines - 1)
+  const remainder = fitText(lines.slice(maxLines - 1).join(' '), font, size, maxWidth)
+  return [...head, remainder.text]
+}
+
 function drawCheckbox(
   page: PDFPage,
   x: number,
@@ -238,13 +248,15 @@ function drawRow(
   for (const spec of specs) {
     const width = (spec.flex / totalFlex) * availableWidth
     const label = fitText(spec.label, fonts.bold, 6.2, width - 2)
-    page.drawText(label.text, {
-      x: x + 1,
-      y: topY - 7.5,
-      size: label.size,
-      font: fonts.bold,
-      color: BLACK,
-    })
+    if (label.text) {
+      page.drawText(label.text, {
+        x: x + 1,
+        y: topY - 7.5,
+        size: label.size,
+        font: fonts.bold,
+        color: BLACK,
+      })
+    }
 
     page.drawLine({
       start: { x: x + 1, y: topY - 22 },
@@ -672,15 +684,18 @@ function drawPageOne(
       ],
     },
   ], fonts)
+  const destinoLines = splitIntoLines(
+    values.destino_credito,
+    fonts.regular,
+    8.5,
+    CONTENT_WIDTH - 4,
+    2,
+  )
   y = drawRow(page, y, [
-    { label: 'DESTINO DEL CRÉDITO', value: values.destino_credito, flex: 1 },
+    { label: 'DESTINO DEL CRÉDITO', value: destinoLines[0] ?? '', flex: 1 },
   ], fonts)
   y = drawRow(page, y, [
-    {
-      label: 'DESTINO DEL CRÉDITO (CONTINUACIÓN)',
-      value: values.destino_credito_continuacion,
-      flex: 1,
-    },
+    { label: '', value: destinoLines[1] ?? '', flex: 1 },
   ], fonts)
   y = drawRow(page, y, [
     { label: 'INSTITUCIÓN FINANCIERA', value: values.institucion_financiera, flex: 0.36 },
@@ -757,10 +772,7 @@ function drawPageTwo(
   fonts: PdfFonts,
 ): void {
   let y = drawSectionBar(page, 806, 'OBSERVACIONES', fonts)
-  y = drawTextBox(page, y, 70, values.observaciones, fonts)
-  y -= 4
-  y = drawSmallLabel(page, y, 'CONTINUACIÓN', fonts)
-  y = drawTextBox(page, y, 46, values.observaciones_continuacion, fonts)
+  y = drawTextBox(page, y, 130, values.observaciones, fonts)
   y -= 8
 
   y = drawSectionBar(page, y, '6.- FIRMAS RESPONSABLES', fonts)
@@ -770,10 +782,10 @@ function drawPageTwo(
   y = drawCommitteeTitleBox(page, y, 32, fonts)
   y -= 8
   y = drawSmallLabel(page, y, 'OBSERVACIONES DEL COMITÉ DE CRÉDITO', fonts)
-  y = drawTextBox(page, y, 44, values.comite_observacion, fonts)
+  y = drawTextBox(page, y, 44, '', fonts)
   y -= 4
   y = drawSmallLabel(page, y, 'CONTINUACIÓN', fonts)
-  y = drawTextBox(page, y, 36, values.comite_observacion_continuacion, fonts)
+  y = drawTextBox(page, y, 36, '', fonts)
   y -= 12
 
   drawCommitteeTable(page, y, values, fonts)
