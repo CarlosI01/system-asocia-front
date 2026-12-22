@@ -668,7 +668,7 @@ function AttendanceSheetDocument({ sheet }: { sheet: SecretariatAttendanceSheet 
 // ============================================================================
 
 type AttendanceDraft = {
-  status: SecretariatAttendanceStatus
+  status: SecretariatAttendanceStatus | ''
   substituteMemberId: string
   justificationText: string
   justificationFileId: string
@@ -676,7 +676,7 @@ type AttendanceDraft = {
 }
 
 const EMPTY_DRAFT: AttendanceDraft = {
-  status: 'present',
+  status: '',
   substituteMemberId: '',
   justificationText: '',
   justificationFileId: '',
@@ -816,6 +816,7 @@ function AttendanceTab({
 
     for (const member of members) {
       const draft = drafts[member.id] ?? EMPTY_DRAFT
+      if (!draft.status) continue
       if (draft.status === 'present_substitute') {
         if (!draft.substituteMemberId) {
           setClientError(`Selecciona el socio sustituto para ${member.name}.`)
@@ -837,6 +838,11 @@ function AttendanceTab({
         justificationText: draft.status === 'justified' ? draft.justificationText.trim() : null,
         justificationFileId: draft.status === 'justified' ? draft.justificationFileId || null : null,
       })
+    }
+
+    if (records.length === 0) {
+      setClientError('Selecciona el estado de asistencia de al menos un socio antes de guardar.')
+      return
     }
 
     const unjustifiedCount = records.filter((record) => record.status === 'unjustified_absent').length
