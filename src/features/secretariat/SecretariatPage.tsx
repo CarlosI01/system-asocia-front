@@ -675,6 +675,19 @@ type AttendanceDraft = {
   justificationFileName: string
 }
 
+const VALID_ATTENDANCE_STATUSES: readonly SecretariatAttendanceStatus[] = [
+  'present',
+  'present_substitute',
+  'justified',
+  'unjustified_absent',
+]
+
+function isValidAttendanceStatus(
+  status: string | null | undefined,
+): status is SecretariatAttendanceStatus {
+  return Boolean(status && VALID_ATTENDANCE_STATUSES.includes(status as SecretariatAttendanceStatus))
+}
+
 const EMPTY_DRAFT: AttendanceDraft = {
   status: '',
   substituteMemberId: '',
@@ -686,11 +699,9 @@ const EMPTY_DRAFT: AttendanceDraft = {
 function initialDraft(member: SecretariatMemberAttendance): AttendanceDraft {
   const attendance = member.attendance
   if (!attendance) return { ...EMPTY_DRAFT }
-  const status = (
-    ['present', 'present_substitute', 'justified', 'unjustified_absent'].includes(attendance.status)
-      ? attendance.status
-      : 'present'
-  ) as SecretariatAttendanceStatus
+  const status = isValidAttendanceStatus(attendance.status)
+    ? attendance.status
+    : 'present'
   return {
     status,
     substituteMemberId: attendance.substituteMemberId ?? '',
@@ -816,7 +827,7 @@ function AttendanceTab({
 
     for (const member of members) {
       const draft = drafts[member.id] ?? EMPTY_DRAFT
-      if (!draft.status) continue
+      if (!isValidAttendanceStatus(draft.status)) continue
       if (draft.status === 'present_substitute') {
         if (!draft.substituteMemberId) {
           setClientError(`Selecciona el socio sustituto para ${member.name}.`)
