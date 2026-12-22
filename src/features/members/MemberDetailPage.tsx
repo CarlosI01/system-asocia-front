@@ -141,8 +141,24 @@ export default function MemberDetailPage() {
   const visibleHistoryMovements = historyMovements.filter(
     (movement) => !isHiddenYieldMovement(movement),
   )
+  const initialContributionMovement = visibleHistoryMovements.find(
+    isInitialContributionMovement,
+  )
+  const hasInitialContributionRecord = Boolean(
+    initialContributionMovement || savingsHistory.data?.summary.initialContributionDate,
+  )
+  const hasMonthlySavingsMovements = visibleHistoryMovements.some(
+    (movement) => !isInitialContributionMovement(movement),
+  )
+  const initialContributionAmount =
+    initialContributionMovement?.amount ??
+    (hasInitialContributionRecord
+      ? savingsHistory.data?.summary.initialContributionAmount
+      : configuredInitialContribution ?? savingsHistory.data?.summary.initialContributionAmount)
+  const initialContributionDate =
+    initialContributionMovement?.date ?? savingsHistory.data?.summary.initialContributionDate
   const totalSavingsOnly = visibleHistoryMovements
-    .filter((movement) => movement.type.toLowerCase() !== 'initial_contribution')
+    .filter((movement) => !isInitialContributionMovement(movement))
     .reduce((sum, movement) => sum + Number(movement.amount || 0), 0)
   // El interés pendiente solo tiene sentido si el socio mantiene un crédito
   // aprobado, desembolsado o activo (incluye créditos en mora).
@@ -397,20 +413,24 @@ export default function MemberDetailPage() {
                     <StatCard
                       label="Aporte Inicial"
                       value={
-                        savingsHistory.data.summary.initialContributionDate
-                          ? money(savingsHistory.data.summary.initialContributionAmount)
+                        hasInitialContributionRecord || hasMonthlySavingsMovements
+                          ? money(initialContributionAmount)
                           : 'Pendiente'
                       }
                       icon={<ShieldCheck size={15} />}
                       tone={
-                        savingsHistory.data.summary.initialContributionDate ? 'green' : 'amber'
+                        hasInitialContributionRecord || hasMonthlySavingsMovements
+                          ? 'green'
+                          : 'amber'
                       }
                       hint={
-                        savingsHistory.data.summary.initialContributionDate
-                          ? `Fecha ${dateOnly(savingsHistory.data.summary.initialContributionDate)} · No reembolsable`
-                          : configuredInitialContribution
-                            ? `Pendiente · No reembolsable · Configurado ${money(configuredInitialContribution)}`
-                            : 'Pendiente · No reembolsable'
+                        hasInitialContributionRecord
+                          ? `Pagado · Fecha ${dateOnly(initialContributionDate)} · Único · No reembolsable`
+                          : hasMonthlySavingsMovements
+                            ? 'Pagado (Histórico) · No reembolsable · Sin fecha registrada'
+                            : configuredInitialContribution
+                              ? `Pendiente · No reembolsable · Configurado ${money(configuredInitialContribution)}`
+                              : 'Pendiente · No reembolsable'
                       }
                     />
                     <StatCard
@@ -451,8 +471,7 @@ export default function MemberDetailPage() {
                         </thead>
                         <tbody className="divide-y divide-[var(--border)]">
                           {visibleHistoryMovements.map((movement) => {
-                            const isInitial =
-                              movement.type.toLowerCase() === 'initial_contribution'
+                            const isInitial = isInitialContributionMovement(movement)
                             return (
                               <tr key={movement.id} className="align-top">
                                 <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-[var(--foreground)]">
@@ -756,6 +775,11 @@ function isHiddenYieldMovement(movement: MemberSavingsHistoryMovement): boolean 
   )
 }
 
+function isInitialContributionMovement(movement: MemberSavingsHistoryMovement): boolean {
+  const type = normalizeSearchText(movement.type)
+  return type === 'initial_contribution' || type === 'aporte inicial'
+}
+
 const SAVINGS_MONTHS = [
   'enero',
   'febrero',
@@ -781,7 +805,7 @@ function savingsMovementDescription(movement: MemberSavingsHistoryMovement): str
   const raw = movement.description?.trim() ?? ''
   const type = movement.type.toLowerCase()
 
-  if (type === 'initial_contribution') {
+  if (isInitialContributionMovement(movement)) {
     return 'Pago único de ingreso'
   }
 
