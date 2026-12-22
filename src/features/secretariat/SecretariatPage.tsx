@@ -426,9 +426,11 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
         <ConvocationEditorModal
           meeting={editingMeeting}
           onClose={() => setFormOpen(false)}
-          onSaved={(message) => {
+          onSaved={(message, savedMeeting) => {
             setFormOpen(false)
+            setEditingMeeting(null)
             setNotice({ tone: 'success', message })
+            if (savedMeeting) setPrintingConvocation(savedMeeting)
           }}
         />
       ) : null}

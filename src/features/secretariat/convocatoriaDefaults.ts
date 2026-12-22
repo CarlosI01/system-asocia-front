@@ -27,6 +27,11 @@ function comparablePoint(value: string): string {
     .toLocaleLowerCase('es-EC')
 }
 
+/** Clave comparable sin puntuación final para detectar equivalencias. */
+function comparablePointKey(value: string): string {
+  return comparablePoint(value).replace(/[.\s]+$/g, '')
+}
+
 export function formatConvocationMeetingDate(value: string | null | undefined): string {
   const raw = (value ?? '').trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return ''
@@ -49,10 +54,15 @@ export function formatFixedPenultimateAgendaPoint(
 }
 
 function isFixedPenultimatePoint(value: string): boolean {
-  const key = comparablePoint(value)
-  const baseKey = comparablePoint(FIXED_PENULTIMATE_AGENDA_POINT.replace(/\.+$/, ''))
-  const legacyKey = comparablePoint(LEGACY_PENULTIMATE_AGENDA_POINT)
-  return key === baseKey || key.startsWith(`${baseKey} del `) || key === legacyKey
+  const key = comparablePointKey(value)
+  const baseKey = comparablePointKey(FIXED_PENULTIMATE_AGENDA_POINT)
+  const legacyKey = comparablePointKey(LEGACY_PENULTIMATE_AGENDA_POINT)
+  return (
+    key === baseKey ||
+    key.startsWith(`${baseKey} del `) ||
+    key.startsWith(`${baseKey} de `) ||
+    key === legacyKey
+  )
 }
 
 export function isClosingAgendaPoint(value: string): boolean {
@@ -64,19 +74,22 @@ export function splitConvocationAgenda(items: readonly string[] | null | undefin
   closing: string | null
 } {
   const dynamic: string[] = []
+  const seen = new Set<string>()
   let closing: string | null = null
-  const firstKey = comparablePoint(FIXED_FIRST_AGENDA_POINT)
+  const firstKey = comparablePointKey(FIXED_FIRST_AGENDA_POINT)
 
   for (const raw of items ?? []) {
     const item = normalizePoint(raw)
     if (!item) continue
 
-    const key = comparablePoint(item)
+    const key = comparablePointKey(item)
     if (key === firstKey || isFixedPenultimatePoint(item)) continue
     if (isClosingAgendaPoint(item)) {
       closing = DEFAULT_CLOSING_AGENDA_POINT
       continue
     }
+    if (seen.has(key)) continue
+    seen.add(key)
     dynamic.push(item)
   }
 

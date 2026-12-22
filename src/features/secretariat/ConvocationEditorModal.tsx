@@ -16,8 +16,7 @@ import {
 import {
   DEFAULT_CLOSING_AGENDA_POINT,
   FIXED_ATTENDANCE_NOTE,
-  FIXED_FIRST_AGENDA_POINT,
-  formatFixedPenultimateAgendaPoint,
+  normalizeConvocationAgenda,
   splitConvocationAgenda,
 } from '@/features/secretariat/convocatoriaDefaults'
 import { todayIso } from '@/lib/format'
@@ -75,7 +74,7 @@ export function ConvocationEditorModal({
 }: {
   meeting: SecretariatMeeting | null
   onClose: () => void
-  onSaved: (message: string) => void
+  onSaved: (message: string, savedMeeting?: SecretariatMeeting) => void
 }) {
   const isEdit = Boolean(meeting)
   const [tipo, setTipo] = useState<SecretariatMeetingType>(meeting?.tipo ?? 'ORDINARIA')
@@ -110,12 +109,10 @@ export function ConvocationEditorModal({
   const agendaItems = useMemo(() => {
     const dynamic = dynamicAgenda.map((row) => row.text.trim()).filter(Boolean)
     const closing = closingRow?.text.trim()
-    return [
-      FIXED_FIRST_AGENDA_POINT,
-      ...dynamic,
-      formatFixedPenultimateAgendaPoint(fecha),
-      ...(closing ? [closing] : []),
-    ]
+    return normalizeConvocationAgenda(
+      [...dynamic, ...(closing ? [closing] : [])],
+      fecha,
+    )
   }, [dynamicAgenda, closingRow, fecha])
 
   const variableAgendaCount = dynamicAgenda.filter((row) => row.text.trim()).length
@@ -236,12 +233,18 @@ export function ConvocationEditorModal({
     if (meeting) {
       update.mutate(
         { meetingId: meeting.id, input: payload },
-        { onSuccess: () => onSaved('Convocatoria actualizada correctamente.') },
+        {
+          onSuccess: (response) =>
+            onSaved('Convocatoria actualizada correctamente.', response.data),
+        },
       )
     } else {
       create.mutate(payload, {
-        onSuccess: () =>
-          onSaved('Convocatoria creada en estado Programada. Ya puedes tomar asistencia.'),
+        onSuccess: (response) =>
+          onSaved(
+            'Convocatoria creada en estado Programada. Ya puedes tomar asistencia.',
+            response.data,
+          ),
       })
     }
   }
