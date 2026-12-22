@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CreditCard, FileText, History, KeyRound, Pencil, PiggyBank, Printer, ShieldCheck, UserRound, Wallet } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CreditCard, FileText, KeyRound, Pencil, PiggyBank, Printer, ShieldCheck, UserRound, Wallet } from 'lucide-react'
 import { Alert, Modal } from '@/components/ui'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -138,13 +138,12 @@ export default function MemberDetailPage() {
     configurationQuery.data?.montoAportacionInicial ??
     configurationQuery.data?.initialContributionAmount
   const historyMovements = savingsHistory.data?.movements ?? []
-  const totalSavingsOnly = historyMovements
+  const visibleHistoryMovements = historyMovements.filter(
+    (movement) => !isHiddenYieldMovement(movement),
+  )
+  const totalSavingsOnly = visibleHistoryMovements
     .filter((movement) => movement.type.toLowerCase() !== 'initial_contribution')
     .reduce((sum, movement) => sum + Number(movement.amount || 0), 0)
-  const initialContributionPaid = savingsHistory.data?.summary.initialContributionDate
-    ? Number(savingsHistory.data.summary.initialContributionAmount || 0)
-    : 0
-  const totalGeneral = initialContributionPaid + totalSavingsOnly
   // El interés pendiente solo tiene sentido si el socio mantiene un crédito
   // aprobado, desembolsado o activo (incluye créditos en mora).
   const hasApprovedOrActiveLoan = (data?.financial.loans.activeOrApproved ?? 0) > 0
@@ -380,8 +379,8 @@ export default function MemberDetailPage() {
 
           <Card className="overflow-hidden">
             <CardHeader
-              title="Aporte Inicial e historial de ahorros"
-              description="Aporte Inicial (pago único) y movimientos de ahorro registrados por fecha."
+              title="Aporte Inicial e historial de Ahorro Mensual"
+              description="Aporte Inicial único no reembolsable y Ahorro Mensual reembolsable, registrados por fecha."
               icon={<PiggyBank size={16} />}
             />
             <div className="p-4">
@@ -394,7 +393,7 @@ export default function MemberDetailPage() {
                 />
               ) : savingsHistory.data ? (
                 <>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <StatCard
                       label="Aporte Inicial"
                       value={
@@ -408,37 +407,39 @@ export default function MemberDetailPage() {
                       }
                       hint={
                         savingsHistory.data.summary.initialContributionDate
-                          ? `Fecha ${dateOnly(savingsHistory.data.summary.initialContributionDate)}`
+                          ? `Fecha ${dateOnly(savingsHistory.data.summary.initialContributionDate)} · No reembolsable`
                           : configuredInitialContribution
-                            ? `Monto configurado: ${money(configuredInitialContribution)}`
-                            : 'Sin registro de pago'
+                            ? `Pendiente · No reembolsable · Configurado ${money(configuredInitialContribution)}`
+                            : 'Pendiente · No reembolsable'
                       }
                     />
                     <StatCard
-                      label="Total en Ahorros"
+                      label="Total Ahorro Mensual"
                       value={money(totalSavingsOnly)}
                       icon={<PiggyBank size={15} />}
                       tone="blue"
-                      hint="Suma de los ahorros acumulados"
-                    />
-                    <StatCard
-                      label="Total General"
-                      value={money(totalGeneral)}
-                      icon={<History size={15} />}
-                      tone="violet"
-                      hint="Aporte Inicial + Ahorros"
+                      hint="Saldo acumulado reembolsable"
                     />
                   </div>
 
-                  {savingsHistory.data.movements.length === 0 ? (
+                  {visibleHistoryMovements.length === 0 ? (
                     <p className="mt-4 rounded-xl border border-dashed border-[var(--border)] bg-[#fafbfa] px-4 py-5 text-center text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
-                      Este socio aún no tiene Aporte Inicial ni Ahorros registrados.
+                      Este socio aún no tiene Aporte Inicial ni Ahorro Mensual registrados.
                       {configuredInitialContribution
                         ? ` El Aporte Inicial configurado es ${money(configuredInitialContribution)} y permanece pendiente de registro.`
                         : ''}
                     </p>
                   ) : (
-                    <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--border)]">
+                    <>
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+                          Historial de movimientos
+                        </p>
+                        <span className="text-[10.5px] text-[var(--muted-foreground)]">
+                          {number(visibleHistoryMovements.length)} movimiento(s)
+                        </span>
+                      </div>
+                      <div className="mt-2 overflow-x-auto rounded-lg border border-[var(--border)]">
                       <table className="w-full min-w-[720px] border-collapse text-left text-[11.5px]">
                         <thead>
                           <tr className="border-b border-[var(--border)] bg-[#f8faf9] text-[10px] uppercase tracking-wide text-[var(--muted-foreground)]">
@@ -449,36 +450,44 @@ export default function MemberDetailPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border)]">
-                          {savingsHistory.data.movements.map((movement) => (
-                            <tr key={movement.id} className="align-top">
-                              <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-[var(--foreground)]">
-                                {dateOnly(movement.date)}
-                              </td>
-                              <td className="px-4 py-3 font-medium text-[var(--foreground)]">
-                                {savingsMovementLabel(movement.type)}
-                              </td>
-                              <td
-                                className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                                  Number(movement.amount) < 0
-                                    ? 'text-[#a8403c]'
-                                    : 'text-[#1b6b4a]'
-                                }`}
-                              >
-                                {money(movement.amount)}
-                              </td>
-                              <td className="px-4 py-3 text-[var(--muted-foreground)]">
-                                <p>{savingsMovementDescription(movement)}</p>
-                                {movement.reference ? (
-                                  <p className="mt-0.5 font-mono text-[10.5px] text-[var(--foreground)]">
-                                    Ref. {movement.reference}
-                                  </p>
-                                ) : null}
-                              </td>
-                            </tr>
-                          ))}
+                          {visibleHistoryMovements.map((movement) => {
+                            const isInitial =
+                              movement.type.toLowerCase() === 'initial_contribution'
+                            return (
+                              <tr key={movement.id} className="align-top">
+                                <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-[var(--foreground)]">
+                                  {dateOnly(movement.date)}
+                                </td>
+                                <td className="px-4 py-3 font-medium text-[var(--foreground)]">
+                                  <span>{isInitial ? 'Aporte Inicial' : 'Ahorro Mensual'}</span>
+                                  <span className="mt-0.5 block text-[10.5px] font-normal text-[var(--muted-foreground)]">
+                                    {isInitial ? 'Único · No reembolsable' : 'Reembolsable'}
+                                  </span>
+                                </td>
+                                <td
+                                  className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
+                                    Number(movement.amount) < 0
+                                      ? 'text-[#a8403c]'
+                                      : 'text-[#1b6b4a]'
+                                  }`}
+                                >
+                                  {money(movement.amount)}
+                                </td>
+                                <td className="px-4 py-3 text-[var(--muted-foreground)]">
+                                  <p>{savingsMovementDescription(movement)}</p>
+                                  {movement.reference ? (
+                                    <p className="mt-0.5 font-mono text-[10.5px] text-[var(--foreground)]">
+                                      Ref. {movement.reference}
+                                    </p>
+                                  ) : null}
+                                </td>
+                              </tr>
+                            )
+                          })}
                         </tbody>
                       </table>
                     </div>
+                    </>
                   )}
                 </>
               ) : null}
@@ -730,29 +739,21 @@ export default function MemberDetailPage() {
   )
 }
 
-function savingsMovementLabel(type: string | null | undefined): string {
-  switch ((type ?? '').toLowerCase()) {
-    case 'initial_contribution':
-      return 'Aporte Inicial'
-    case 'contribution':
-      return 'Ahorro Mensual'
-    case 'contribution_reversal':
-      return 'Reverso de Ahorro'
-    case 'deposit':
-      return 'Ahorro'
-    case 'withdrawal':
-      return 'Retiro'
-    case 'voluntary_deposit':
-      return 'Ahorro'
-    case 'voluntary_withdrawal':
-      return 'Retiro'
-    case 'profit_distribution':
-      return 'Rendimiento'
-    case 'liquidation_withdrawal':
-      return 'Liquidación'
-    default:
-      return statusLabel(type)
-  }
+const HIDDEN_YIELD_TOKENS = ['profit', 'yield', 'interest', 'rendimiento', 'interes'] as const
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+function isHiddenYieldMovement(movement: MemberSavingsHistoryMovement): boolean {
+  const type = normalizeSearchText(movement.type)
+  const description = normalizeSearchText(movement.description ?? '')
+  return HIDDEN_YIELD_TOKENS.some(
+    (token) => type.includes(token) || description.includes(token),
+  )
 }
 
 const SAVINGS_MONTHS = [
@@ -786,13 +787,13 @@ function savingsMovementDescription(movement: MemberSavingsHistoryMovement): str
 
   if (type === 'contribution' || type === 'deposit' || type === 'voluntary_deposit') {
     const period = raw.match(/\d{4}-\d{2}/)?.[0] ?? movement.date
-    return `Ahorro — ${savingsMonthYear(period)}`
+    return `Ahorro Mensual — ${savingsMonthYear(period)}`
   }
 
   const normalized = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   if (/aportaci[oó]n(\s+hist[oó]rica)?/.test(normalized)) {
     const period = raw.match(/\d{4}-\d{2}/)?.[0] ?? movement.date
-    return `Ahorro — ${savingsMonthYear(period)}`
+    return `Ahorro Mensual — ${savingsMonthYear(period)}`
   }
 
   return raw || 'Sin observación'
