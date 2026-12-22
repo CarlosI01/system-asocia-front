@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CheckCircle2, CreditCard, FileText, KeyRound, Pencil, Printer, ShieldCheck, UserRound, Wallet } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, BadgeCheck, CreditCard, FileText, History, KeyRound, Pencil, PiggyBank, Printer, ShieldCheck, UserRound, Wallet } from 'lucide-react'
 import { Alert, Modal } from '@/components/ui'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -17,7 +17,7 @@ import { MemberRegistrationFichaDialog } from '@/features/members/MemberRegistra
 import { MemberRegistrationSheet } from '@/features/members/MemberRegistrationSheet'
 import { MemberStatusDialog } from '@/features/members/MemberStatusDialog'
 import { useConfiguration } from '@/features/configuration/hooks'
-import { useMemberDetail, useMyMember, useResetMemberAccess } from '@/features/members/hooks'
+import { useMemberDetail, useMemberSavingsHistory, useMyMember, useResetMemberAccess } from '@/features/members/hooks'
 import { AdminAccountMovementDialog } from '@/features/savings/AdminAccountMovementDialog'
 import { useMemberSavings, useSavingsStatement } from '@/features/savings/hooks'
 import {
@@ -44,6 +44,7 @@ export default function MemberDetailPage() {
   const query = isSelf ? me : byId
   const data = query.data
   const savings = useMemberSavings(data?.member.id ?? null)
+  const savingsHistory = useMemberSavingsHistory(data?.member.id ?? null)
   const statement = useSavingsStatement(data?.member.id ?? null, {
     accountType: ACTIVE_ACCOUNT_TYPE,
     page: 1,
@@ -361,64 +362,101 @@ export default function MemberDetailPage() {
             <StatCard label="Estado" value={statusLabel(data.member.status)} icon={<BadgeCheck size={15} />} tone="violet" hint={`Desde ${dateOnly(data.member.statusSince)}`} />
           </div>
 
-          {data.initialContribution ? (
-            <Card className="overflow-hidden border-[#cfe4d5] bg-[#f8fbf9]">
-              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf4ed] text-[#2b6038]">
-                    <ShieldCheck size={18} />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[13px] font-semibold text-[var(--foreground)]">
-                        Aportación Inicial:
-                      </p>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#cfe4d5] bg-[#eaf4ed] px-2.5 py-1 text-[10.5px] font-bold text-[#2b6038]">
-                        <CheckCircle2 size={12} /> Pagada (Pago único)
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11.5px] text-[var(--muted-foreground)]">
-                      Comprobante{' '}
-                      <b className="font-mono text-[var(--foreground)]">
-                        {data.initialContribution.receiptNumber}
-                      </b>{' '}
-                      · Fecha {dateOnly(data.initialContribution.paymentDate)}
-                    </p>
+          <Card className="overflow-hidden">
+            <CardHeader
+              title="Ahorros e historial"
+              description="Aporte inicial y movimientos de ahorro registrados por fecha."
+              icon={<PiggyBank size={16} />}
+            />
+            <div className="p-4">
+              {savingsHistory.isPending ? (
+                <LoadingState label="Cargando historial de ahorros…" />
+              ) : savingsHistory.isError ? (
+                <ErrorState
+                  message={getErrorMessage(savingsHistory.error)}
+                  onRetry={() => void savingsHistory.refetch()}
+                />
+              ) : savingsHistory.data ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <StatCard
+                      label="Aporte inicial"
+                      value={money(savingsHistory.data.summary.initialContributionAmount)}
+                      icon={<ShieldCheck size={15} />}
+                      tone="green"
+                      hint={
+                        savingsHistory.data.summary.initialContributionDate
+                          ? `Fecha ${dateOnly(savingsHistory.data.summary.initialContributionDate)}`
+                          : 'Sin registro'
+                      }
+                    />
+                    <StatCard
+                      label="Total ahorrado"
+                      value={money(savingsHistory.data.summary.totalSavings)}
+                      icon={<PiggyBank size={15} />}
+                      tone="blue"
+                      hint="Suma neta de movimientos registrados"
+                    />
+                    <StatCard
+                      label="Número de movimientos"
+                      value={number(savingsHistory.data.summary.movementsCount)}
+                      icon={<History size={15} />}
+                      tone="violet"
+                      hint="Fechas y montos del historial"
+                    />
                   </div>
-                </div>
-                <span className="rounded-full border border-[#cfe4d5] bg-white px-3 py-1 text-[11px] font-semibold text-[#2b6038] tabular-nums">
-                  Total {money(data.initialContribution.totalAmount)}
-                </span>
-              </div>
-              <dl className="grid gap-2 border-t border-[#dbe6e0] px-4 py-3 text-[11.5px] sm:grid-cols-2">
-                <div>
-                  <dt className="text-[var(--muted-foreground)]">Total Aportación Inicial</dt>
-                  <dd className="mt-0.5 font-semibold text-[var(--foreground)] tabular-nums">
-                    {money(data.initialContribution.totalAmount)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--muted-foreground)]">Método de pago</dt>
-                  <dd className="mt-0.5 font-semibold text-[var(--foreground)]">
-                    {paymentMethodLabel(data.initialContribution.method)}
-                    {data.initialContribution.externalReference ? (
-                      <span className="block truncate text-[10.5px] font-normal text-[var(--muted-foreground)]">
-                        Ref. {data.initialContribution.externalReference}
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              </dl>
-            </Card>
-          ) : (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
-              <ShieldCheck size={15} className="mt-0.5 shrink-0 text-[var(--primary-soft)]" />
-              <p>
-                <b className="font-semibold text-[var(--foreground)]">Aportación Inicial:</b> sin
-                registro para socios anteriores a este control.
-              </p>
+
+                  {savingsHistory.data.movements.length === 0 ? (
+                    <p className="mt-4 rounded-xl border border-dashed border-[var(--border)] bg-[#fafbfa] px-4 py-5 text-center text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
+                      Este socio aún no tiene aporte inicial ni ahorros registrados.
+                    </p>
+                  ) : (
+                    <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--border)]">
+                      <table className="w-full min-w-[720px] border-collapse text-left text-[11.5px]">
+                        <thead>
+                          <tr className="border-b border-[var(--border)] bg-[#f8faf9] text-[10px] uppercase tracking-wide text-[var(--muted-foreground)]">
+                            <th className="px-4 py-2.5 font-bold">Fecha</th>
+                            <th className="px-4 py-2.5 font-bold">Concepto / Tipo</th>
+                            <th className="px-4 py-2.5 text-right font-bold">Monto (USD)</th>
+                            <th className="px-4 py-2.5 font-bold">Observación / Referencia</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border)]">
+                          {savingsHistory.data.movements.map((movement) => (
+                            <tr key={movement.id} className="align-top">
+                              <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-[var(--foreground)]">
+                                {dateOnly(movement.date)}
+                              </td>
+                              <td className="px-4 py-3 font-medium text-[var(--foreground)]">
+                                {savingsMovementLabel(movement.type)}
+                              </td>
+                              <td
+                                className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
+                                  Number(movement.amount) < 0
+                                    ? 'text-[#a8403c]'
+                                    : 'text-[#1b6b4a]'
+                                }`}
+                              >
+                                {money(movement.amount)}
+                              </td>
+                              <td className="px-4 py-3 text-[var(--muted-foreground)]">
+                                <p>{movement.description || 'Sin observación'}</p>
+                                {movement.reference ? (
+                                  <p className="mt-0.5 font-mono text-[10.5px] text-[var(--foreground)]">
+                                    Ref. {movement.reference}
+                                  </p>
+                                ) : null}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              ) : null}
             </div>
-          )}
+          </Card>
         </div>
       ) : null}
 
@@ -665,14 +703,28 @@ export default function MemberDetailPage() {
   )
 }
 
-function paymentMethodLabel(method: string | null | undefined): string {
-  switch ((method ?? '').toLowerCase()) {
-    case 'cash':
-      return 'Efectivo'
-    case 'bank_transfer':
-      return 'Transferencia'
+function savingsMovementLabel(type: string | null | undefined): string {
+  switch ((type ?? '').toLowerCase()) {
+    case 'initial_contribution':
+      return 'Aporte inicial'
+    case 'contribution':
+      return 'Aporte mensual'
+    case 'contribution_reversal':
+      return 'Reverso de aporte'
+    case 'deposit':
+      return 'Depósito'
+    case 'withdrawal':
+      return 'Retiro'
+    case 'voluntary_deposit':
+      return 'Depósito fondo voluntario'
+    case 'voluntary_withdrawal':
+      return 'Retiro fondo voluntario'
+    case 'profit_distribution':
+      return 'Rendimiento'
+    case 'liquidation_withdrawal':
+      return 'Liquidación'
     default:
-      return method?.trim() || '—'
+      return statusLabel(type)
   }
 }
 

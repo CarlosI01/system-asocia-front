@@ -207,6 +207,25 @@ export type MemberDetail = {
   } | null
 }
 
+export type MemberSavingsHistoryMovement = {
+  id: string
+  date: string
+  type: string
+  amount: string
+  description: string | null
+  reference: string | null
+}
+
+export type MemberSavingsHistory = {
+  summary: {
+    initialContributionAmount: string
+    initialContributionDate: string | null
+    totalSavings: string
+    movementsCount: number
+  }
+  movements: MemberSavingsHistoryMovement[]
+}
+
 export type MemberInitialCredentials = {
   username: string
   temporaryPassword: string
@@ -249,6 +268,12 @@ export const membersApi = {
   },
   get(memberId: string, signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<MemberDetail>>(`/members/${memberId}`, { signal })
+  },
+  savingsHistory(memberId: string, signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<MemberSavingsHistory>>(
+      `/members/${memberId}/savings-history`,
+      { signal },
+    )
   },
   create(input: Record<string, unknown>) {
     return apiClient.post<ApiEnvelope<CreateMemberResult>>('/members', input)

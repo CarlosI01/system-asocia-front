@@ -10,6 +10,8 @@ export const memberKeys = {
   all: (scope: string) => ['members', scope] as const,
   list: (scope: string, filters: MemberListFilters) => [...memberKeys.all(scope), 'list', filters] as const,
   detail: (scope: string, memberId: string) => [...memberKeys.all(scope), 'detail', memberId] as const,
+  savingsHistory: (scope: string, memberId: string) =>
+    [...memberKeys.all(scope), 'savings-history', memberId] as const,
   me: (scope: string) => [...memberKeys.all(scope), 'me'] as const,
   initialContributionConfig: (scope: string) =>
     [...memberKeys.all(scope), 'initial-contribution-config'] as const,
@@ -40,6 +42,16 @@ export function useMemberDetail(memberId: string | null, enabled = true) {
   return useQuery({
     queryKey: memberKeys.detail(scope, memberId ?? 'none'),
     queryFn: ({ signal }) => membersApi.get(memberId!, signal),
+    select: (response) => response.data,
+    enabled: Boolean(memberId) && enabled,
+  })
+}
+
+export function useMemberSavingsHistory(memberId: string | null, enabled = true) {
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: memberKeys.savingsHistory(scope, memberId ?? 'none'),
+    queryFn: ({ signal }) => membersApi.savingsHistory(memberId!, signal),
     select: (response) => response.data,
     enabled: Boolean(memberId) && enabled,
   })
