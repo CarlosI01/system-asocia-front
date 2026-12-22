@@ -129,6 +129,9 @@ export default function MemberDetailPage() {
     data?.financial.savings.balances.ordinarySavings ??
     '0.00'
   const ordinaryAvailable = savings.data?.balances.available.ordinarySavings ?? '0.00'
+  const configuredInitialContribution =
+    configurationQuery.data?.montoAportacionInicial ??
+    configurationQuery.data?.initialContributionAmount
   // El interés pendiente solo tiene sentido si el socio mantiene un crédito
   // aprobado, desembolsado o activo (incluye créditos en mora).
   const hasApprovedOrActiveLoan = (data?.financial.loans.activeOrApproved ?? 0) > 0
@@ -381,13 +384,21 @@ export default function MemberDetailPage() {
                   <div className="grid gap-3 sm:grid-cols-3">
                     <StatCard
                       label="Aporte inicial"
-                      value={money(savingsHistory.data.summary.initialContributionAmount)}
+                      value={
+                        savingsHistory.data.summary.initialContributionDate
+                          ? money(savingsHistory.data.summary.initialContributionAmount)
+                          : 'Pendiente'
+                      }
                       icon={<ShieldCheck size={15} />}
-                      tone="green"
+                      tone={
+                        savingsHistory.data.summary.initialContributionDate ? 'green' : 'amber'
+                      }
                       hint={
                         savingsHistory.data.summary.initialContributionDate
                           ? `Fecha ${dateOnly(savingsHistory.data.summary.initialContributionDate)}`
-                          : 'Sin registro'
+                          : configuredInitialContribution
+                            ? `Monto configurado: ${money(configuredInitialContribution)}`
+                            : 'Sin registro de pago'
                       }
                     />
                     <StatCard
@@ -409,6 +420,9 @@ export default function MemberDetailPage() {
                   {savingsHistory.data.movements.length === 0 ? (
                     <p className="mt-4 rounded-xl border border-dashed border-[var(--border)] bg-[#fafbfa] px-4 py-5 text-center text-[11.5px] leading-relaxed text-[var(--muted-foreground)]">
                       Este socio aún no tiene aporte inicial ni ahorros registrados.
+                      {configuredInitialContribution
+                        ? ` El aporte inicial configurado es ${money(configuredInitialContribution)} y permanece pendiente de registro.`
+                        : ''}
                     </p>
                   ) : (
                     <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--border)]">

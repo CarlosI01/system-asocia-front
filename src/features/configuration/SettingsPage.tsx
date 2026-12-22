@@ -198,14 +198,14 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
                 />
               </Field>
               <Field
-                label="Monto de Aportación Inicial (USD)"
+                label="Aporte inicial (USD)"
                 required
                 error={form.errors.montoAportacionInicial}
-                hint="Se precarga en el alta de socios como pago único. Debe cubrir el Seguro de Desgravamen (USD 5.00)."
+                hint="Monto referencial para el pago único del alta de socios. Usa 0 para no exigir aporte inicial."
               >
                 <Input
                   type="number"
-                  min="5"
+                  min="0"
                   step="0.01"
                   inputMode="decimal"
                   value={form.values.montoAportacionInicial}

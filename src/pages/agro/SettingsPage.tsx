@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
   Bell,
@@ -91,6 +91,7 @@ function contactValue(memberDetail: ReturnType<typeof useMember>['memberDetail']
 
 export default function SettingsPage() {
   const { toast } = useFinanceUi()
+  const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const {
     memberId,
@@ -222,6 +223,7 @@ export default function SettingsPage() {
 
   /* ---------------- Plan de ahorro / configuración ---------------- */
   const [cfgContribution, setCfgContribution] = useState('')
+  const [cfgInitialContribution, setCfgInitialContribution] = useState('')
   const [cfgClosingMonth, setCfgClosingMonth] = useState('12')
   const [cfgMinVoluntary, setCfgMinVoluntary] = useState('')
   const [cfgWithdrawalDays, setCfgWithdrawalDays] = useState('')
@@ -234,6 +236,15 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!configuration) return
     setCfgContribution(String(Number(configuration.montoAportacionMensual) || 0))
+    setCfgInitialContribution(
+      String(
+        Number(
+          configuration.montoAportacionInicial ??
+            configuration.initialContributionAmount ??
+            0,
+        ) || 0,
+      ),
+    )
     setCfgClosingMonth(String(configuration.mesCierreAnual))
     setCfgMinVoluntary(String(Number(configuration.montoMinimoFondoVoluntario) || 0))
     setCfgWithdrawalDays(String(configuration.plazoMinimoRetiroAhorroDias))
@@ -248,6 +259,7 @@ export default function SettingsPage() {
     mutationFn: () =>
       configurationApi.update({
         montoAportacionMensual: parseAmount(cfgContribution).toFixed(2),
+        montoAportacionInicial: parseAmount(cfgInitialContribution).toFixed(2),
         permiteExcepcionMonto: cfgAllowException,
         mesCierreAnual: Number(cfgClosingMonth),
         montoMinimoFondoVoluntario: parseAmount(cfgMinVoluntary).toFixed(2),
@@ -257,6 +269,9 @@ export default function SettingsPage() {
       }),
     onSuccess: () => {
       invalidateAll()
+      void queryClient.invalidateQueries({ queryKey: ['configuration'] })
+      void queryClient.invalidateQueries({ queryKey: ['members'] })
+      void queryClient.invalidateQueries({ queryKey: ['savings'] })
       toast('Los parámetros de la Caja se actualizaron. El cambio aplica a todos los socios.', 'success')
     },
     onError: (error) => setCfgError(getErrorMessage(error)),
@@ -267,6 +282,7 @@ export default function SettingsPage() {
     if (!canEditConfig) return
     const errors: Record<string, string> = {}
     if (parseAmount(cfgContribution) <= 0) errors.contribution = 'El monto de aportación debe ser mayor a cero.'
+    if (parseAmount(cfgInitialContribution) < 0) errors.initialContribution = 'El monto del aporte inicial no puede ser negativo.'
     if (parseAmount(cfgMinVoluntary) < 0) errors.minVoluntary = 'El monto no puede ser negativo.'
     if (parseAmount(cfgAdminExpense) < 0) errors.adminExpense = 'El monto no puede ser negativo.'
     if (parseAmount(cfgAttendanceFine) < 0) errors.fine = 'El monto no puede ser negativo.'
@@ -288,6 +304,16 @@ export default function SettingsPage() {
   const planSummary = useMemo(
     () => [
       { label: 'Aporte mensual vigente', value: money(Number(configuration?.montoAportacionMensual ?? plan?.amount ?? 0)) },
+      {
+        label: 'Aporte inicial',
+        value: money(
+          Number(
+            configuration?.montoAportacionInicial ??
+              configuration?.initialContributionAmount ??
+              0,
+          ),
+        ),
+      },
       { label: 'Día de vencimiento', value: plan ? `Día ${plan.dueDay} de cada mes` : '—' },
       { label: 'Días de gracia', value: plan ? `${plan.graceDays} días` : '—' },
       { label: 'Mes de cierre anual', value: MONTHS[(configuration?.mesCierreAnual ?? 12) - 1] ?? 'Diciembre' },
@@ -720,6 +746,20 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="form-grid-2">
+                    <TextField
+                      id="cfg-initial-contribution"
+                      label="Aporte inicial (USD)"
+                      prefix="$"
+                      inputMode="decimal"
+                      value={cfgInitialContribution}
+                      onChange={(event) => {
+                        setCfgInitialContribution(event.target.value.replace(/[^0-9.,]/g, ''))
+                        setCfgErrors((current) => ({ ...current, initialContribution: '' }))
+                      }}
+                      error={cfgErrors.initialContribution}
+                      readOnly={!canEditConfig}
+                      hint="Monto referencial para el pago único del alta de socios. Usa 0 para no exigir aporte inicial."
+                    />
                     <TextField
                       id="cfg-withdrawal-days"
                       label="Permanencia mínima de retiro (días)"

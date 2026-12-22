@@ -25,8 +25,8 @@ const moneyText = z
 
 export const institutionalConfigurationSchema = configurationSchema.extend({
   montoAportacionInicial: moneyText.refine(
-    (value) => Number(value) >= 5,
-    'El monto de Aportación Inicial debe cubrir al menos el Seguro de Desgravamen (USD 5.00).',
+    (value) => Number(value) >= 0,
+    'El monto del Aporte Inicial no puede ser negativo.',
   ),
   montoGastoAdministrativo: moneyText.refine(
     (value) => Number(value) >= 0,

@@ -6,6 +6,7 @@ export type SystemConfiguration = {
   associationId: string
   montoAportacionMensual: string
   montoAportacionInicial: string
+  initialContributionAmount: string
   permiteExcepcionMonto: boolean
   mesCierreAnual: number
   montoMinimoFondoVoluntario: string
