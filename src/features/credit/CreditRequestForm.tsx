@@ -1,0 +1,837 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Building2,
+  ClipboardList,
+  CreditCard,
+  Download,
+  FileText,
+  Package,
+  RotateCcw,
+  ShieldCheck,
+  UserRound,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import {
+  Alert,
+  Button,
+  Card,
+  CardHeader,
+  Field,
+  FormGrid,
+  Input,
+  Select,
+  Textarea,
+} from '@/components/ui'
+import { useCreditWindowMembers } from '@/features/credit/hooks'
+import {
+  creditRequestPdfFileName,
+  generateCreditRequestPdf,
+  type CreditRequestValues,
+} from '@/features/credit/creditRequestPdf'
+import { useMemberDetail } from '@/features/members/hooks'
+import { todayIso } from '@/lib/format'
+import { getErrorMessage } from '@/lib/forms'
+import { cn } from '@/lib/utils'
+
+const BASE_VALUES: CreditRequestValues = {
+  usuario_numero: '',
+  solicitud_numero: '',
+  tipo_credito: '',
+  fecha: '',
+
+  solicitante_nombre: '',
+  solicitante_cedula: '',
+  solicitante_edad: '',
+  solicitante_estado_civil: '',
+  solicitante_hijos: '',
+  solicitante_telefono: '',
+  solicitante_actividad: '',
+  solicitante_conyuge: '',
+  solicitante_actividad_conyuge: '',
+  solicitante_domicilio: '',
+
+  monto_solicitado: '',
+  plazo: '',
+  desembolso: 'efectivo',
+  destino_credito: '',
+  destino_credito_continuacion: '',
+  institucion_financiera: '',
+  tipo_cuenta: '',
+  numero_cuenta: '',
+
+  forma_pago_prestamo: '',
+
+  garante_nombre: '',
+  garante_cedula: '',
+  garante_edad: '',
+  garante_estado_civil: '',
+  garante_hijos: '',
+  garante_telefono: '',
+  garante_actividad: '',
+  garante_conyuge: '',
+  garante_actividad_conyuge: '',
+  garante_domicilio: '',
+
+  prenda_propietario: '',
+  prenda_artefacto: '',
+  prenda_marca: '',
+  prenda_modelo: '',
+  prenda_serie: '',
+  prenda_valor: '',
+  prenda_modelo_2: '',
+
+  observaciones: '',
+  observaciones_continuacion: '',
+  comite_observacion: '',
+  comite_observacion_continuacion: '',
+  comite_1_nombre: '',
+  comite_1_cedula: '',
+  comite_2_nombre: '',
+  comite_2_cedula: '',
+  comite_3_nombre: '',
+  comite_3_cedula: '',
+  comite_4_nombre: '',
+  comite_4_cedula: '',
+}
+
+function createInitialValues(): CreditRequestValues {
+  return { ...BASE_VALUES, fecha: todayIso() }
+}
+
+function calculateAge(birthDate: string | null): string {
+  if (!birthDate) return ''
+  const birth = new Date(birthDate)
+  if (Number.isNaN(birth.getTime())) return ''
+  const today = new Date()
+  let age = today.getFullYear() - birth.getFullYear()
+  const monthDiff = today.getMonth() - birth.getMonth()
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+    age -= 1
+  }
+  return age >= 0 && age < 130 ? String(age) : ''
+}
+
+export default function CreditRequestForm() {
+  const membersQuery = useCreditWindowMembers()
+  const [selectedMemberId, setSelectedMemberId] = useState('')
+  const memberDetail = useMemberDetail(selectedMemberId || null)
+  const prefilledMemberRef = useRef<string | null>(null)
+  const [values, setValues] = useState<CreditRequestValues>(() => createInitialValues())
+  const [generating, setGenerating] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  useEffect(() => {
+    const detail = memberDetail.data
+    if (!detail) return
+    if (prefilledMemberRef.current === detail.member.id) return
+    prefilledMemberRef.current = detail.member.id
+
+    const phone =
+      detail.contacts.find((contact) => contact.kind === 'phone' || contact.kind === 'mobile')
+        ?.value ?? ''
+    const address = [
+      detail.person.addressLine,
+      detail.person.city,
+      detail.person.province,
+    ]
+      .filter((part) => Boolean(part && part.trim()))
+      .join(', ')
+
+    setValues((current) => ({
+      ...current,
+      usuario_numero: detail.member.memberCode,
+      solicitante_nombre: detail.person.name,
+      solicitante_cedula: detail.person.identityNumber ?? '',
+      solicitante_edad: calculateAge(detail.person.birthDate),
+      solicitante_telefono: phone,
+      solicitante_actividad: detail.person.occupation ?? '',
+      solicitante_domicilio: address,
+    }))
+  }, [memberDetail.data])
+
+  function update<K extends keyof CreditRequestValues>(
+    field: K,
+    value: CreditRequestValues[K],
+  ) {
+    setValues((current) => ({ ...current, [field]: value }))
+  }
+
+  function selectMember(memberId: string) {
+    prefilledMemberRef.current = null
+    setSelectedMemberId(memberId)
+    setError('')
+    setSuccess('')
+  }
+
+  function resetForm() {
+    prefilledMemberRef.current = null
+    setSelectedMemberId('')
+    setValues(createInitialValues())
+    setError('')
+    setSuccess('')
+  }
+
+  async function handleGenerate() {
+    setError('')
+    setSuccess('')
+    setGenerating(true)
+    try {
+      const bytes = await generateCreditRequestPdf(values)
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+      const url = URL.createObjectURL(blob)
+      const fileName = creditRequestPdfFileName(values)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = fileName
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setSuccess(`Documento generado: ${fileName} · PDF A4 de 2 páginas.`)
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'No se pudo generar el documento PDF.',
+      )
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const members = membersQuery.data ?? []
+  const isTransfer = values.desembolso === 'transferencia'
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3 p-4 sm:p-5">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--accent)] text-[var(--primary-soft)]">
+              <FileText size={17} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">
+                Solicitud de Crédito de la Caja de Ahorro Innovación del Agro
+              </h2>
+              <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--muted-foreground)]">
+                Complete las 6 secciones de la plantilla oficial. Al seleccionar un socio se
+                precargan sus datos disponibles y puede editarlos antes de generar el documento PDF
+                A4 de 2 páginas.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" icon={<RotateCcw size={15} />} onClick={resetForm}>
+              Limpiar formulario
+            </Button>
+            <Button
+              icon={<Download size={15} />}
+              loading={generating}
+              onClick={() => void handleGenerate()}
+            >
+              Generar documento
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {success ? <Alert tone="success">{success}</Alert> : null}
+
+      <SectionCard
+        title="Encabezado de la solicitud"
+        description="Datos de registro, tipo de crédito y fecha. También puede vincular un socio existente para precargar la sección 1."
+        icon={<ClipboardList size={16} />}
+      >
+        <FormGrid>
+          <Field
+            label="Socio registrado (opcional)"
+            htmlFor="socio_registrado"
+            hint={
+              memberDetail.isPending && selectedMemberId
+                ? 'Cargando datos del socio…'
+                : 'Al seleccionarlo se completan nombre, cédula, edad, teléfono, actividad y domicilio del solicitante.'
+            }
+            className="sm:col-span-2"
+          >
+            <Select
+              id="socio_registrado"
+              name="socio_registrado"
+              value={selectedMemberId}
+              onChange={(event) => selectMember(event.target.value)}
+              disabled={membersQuery.isPending}
+            >
+              <option value="">
+                {membersQuery.isPending ? 'Cargando socios…' : 'Selecciona un socio…'}
+              </option>
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.memberCode} · {member.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Usuario N°" htmlFor="usuario_numero">
+            <Input
+              id="usuario_numero"
+              name="usuario_numero"
+              value={values.usuario_numero}
+              onChange={(event) => update('usuario_numero', event.target.value)}
+            />
+          </Field>
+          <Field label="Solicitud N°" htmlFor="solicitud_numero">
+            <Input
+              id="solicitud_numero"
+              name="solicitud_numero"
+              value={values.solicitud_numero}
+              onChange={(event) => update('solicitud_numero', event.target.value)}
+            />
+          </Field>
+          <Field label="Tipo de crédito" htmlFor="tipo_credito">
+            <Input
+              id="tipo_credito"
+              name="tipo_credito"
+              value={values.tipo_credito}
+              onChange={(event) => update('tipo_credito', event.target.value)}
+            />
+          </Field>
+          <Field label="Fecha" htmlFor="fecha">
+            <Input
+              id="fecha"
+              name="fecha"
+              type="date"
+              value={values.fecha}
+              onChange={(event) => update('fecha', event.target.value)}
+            />
+          </Field>
+        </FormGrid>
+        {membersQuery.isError ? (
+          <Alert tone="warning" title="No se pudo cargar la lista de socios">
+            {getErrorMessage(membersQuery.error)}
+          </Alert>
+        ) : null}
+      </SectionCard>
+
+      <SectionCard
+        title="1. Datos del solicitante"
+        description="Información personal y de contacto del socio solicitante."
+        icon={<UserRound size={16} />}
+      >
+        <FormGrid>
+          <TextInput
+            label="Nombres y apellidos"
+            name="solicitante_nombre"
+            value={values.solicitante_nombre}
+            onChange={(value) => update('solicitante_nombre', value)}
+            className="sm:col-span-2"
+          />
+          <TextInput
+            label="Cédula"
+            name="solicitante_cedula"
+            value={values.solicitante_cedula}
+            onChange={(value) => update('solicitante_cedula', value)}
+          />
+          <TextInput
+            label="Edad"
+            name="solicitante_edad"
+            value={values.solicitante_edad}
+            onChange={(value) => update('solicitante_edad', value)}
+          />
+          <TextInput
+            label="Estado civil"
+            name="solicitante_estado_civil"
+            value={values.solicitante_estado_civil}
+            onChange={(value) => update('solicitante_estado_civil', value)}
+          />
+          <TextInput
+            label="N° de hijos"
+            name="solicitante_hijos"
+            value={values.solicitante_hijos}
+            onChange={(value) => update('solicitante_hijos', value)}
+          />
+          <TextInput
+            label="Teléfono"
+            name="solicitante_telefono"
+            value={values.solicitante_telefono}
+            onChange={(value) => update('solicitante_telefono', value)}
+          />
+          <TextInput
+            label="Actividad / ocupación"
+            name="solicitante_actividad"
+            value={values.solicitante_actividad}
+            onChange={(value) => update('solicitante_actividad', value)}
+          />
+          <TextInput
+            label="Cónyuge"
+            name="solicitante_conyuge"
+            value={values.solicitante_conyuge}
+            onChange={(value) => update('solicitante_conyuge', value)}
+          />
+          <TextInput
+            label="Actividad del cónyuge"
+            name="solicitante_actividad_conyuge"
+            value={values.solicitante_actividad_conyuge}
+            onChange={(value) => update('solicitante_actividad_conyuge', value)}
+          />
+          <TextInput
+            label="Domicilio"
+            name="solicitante_domicilio"
+            value={values.solicitante_domicilio}
+            onChange={(value) => update('solicitante_domicilio', value)}
+            className="sm:col-span-2"
+          />
+        </FormGrid>
+      </SectionCard>
+
+      <SectionCard
+        title="2. Datos del crédito"
+        description="Monto, plazo, destino y datos bancarios cuando el desembolso es por transferencia."
+        icon={<CreditCard size={16} />}
+      >
+        <FormGrid>
+          <TextInput
+            label="Monto solicitado ($)"
+            name="monto_solicitado"
+            value={values.monto_solicitado}
+            onChange={(value) => update('monto_solicitado', value)}
+            placeholder="0.00"
+          />
+          <TextInput
+            label="Plazo"
+            name="plazo"
+            value={values.plazo}
+            onChange={(value) => update('plazo', value)}
+            placeholder="Ej. 12 meses"
+          />
+          <Field label="Forma de desembolso" className="sm:col-span-2">
+            <RadioGroup
+              name="desembolso"
+              value={values.desembolso}
+              onChange={(value) =>
+                update('desembolso', value as CreditRequestValues['desembolso'])
+              }
+              options={[
+                { value: 'efectivo', label: 'Efectivo' },
+                { value: 'transferencia', label: 'Transferencia' },
+              ]}
+            />
+          </Field>
+          <TextInput
+            label="Destino del crédito"
+            name="destino_credito"
+            value={values.destino_credito}
+            onChange={(value) => update('destino_credito', value)}
+            className="sm:col-span-2"
+          />
+          <TextInput
+            label="Destino del crédito (continuación)"
+            name="destino_credito_continuacion"
+            value={values.destino_credito_continuacion}
+            onChange={(value) => update('destino_credito_continuacion', value)}
+            className="sm:col-span-2"
+          />
+        </FormGrid>
+
+        <div
+          className={cn(
+            'mt-4 rounded-xl border p-4 transition-colors',
+            isTransfer
+              ? 'border-[var(--primary)] bg-[#f2f9f5] ring-2 ring-[rgba(45,106,79,0.14)]'
+              : 'border-[var(--border)] bg-[#fafbfa]',
+          )}
+        >
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Building2
+              size={15}
+              className={isTransfer ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}
+            />
+            <p className="text-xs font-semibold text-[var(--foreground)]">
+              Datos bancarios para transferencia
+            </p>
+            {isTransfer ? (
+              <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--primary)]">
+                Habilitado para transferencia
+              </span>
+            ) : (
+              <span className="text-[11px] text-[var(--muted-foreground)]">
+                Se resaltan al elegir “Transferencia”.
+              </span>
+            )}
+          </div>
+          <FormGrid cols={3}>
+            <TextInput
+              label="Institución financiera"
+              name="institucion_financiera"
+              value={values.institucion_financiera}
+              onChange={(value) => update('institucion_financiera', value)}
+            />
+            <Field label="Tipo de cuenta">
+              <RadioGroup
+                name="tipo_cuenta"
+                value={values.tipo_cuenta}
+                onChange={(value) =>
+                  update('tipo_cuenta', value as CreditRequestValues['tipo_cuenta'])
+                }
+                options={[
+                  { value: 'ahorro', label: 'Ahorro' },
+                  { value: 'corriente', label: 'Corriente' },
+                ]}
+              />
+            </Field>
+            <TextInput
+              label="Número de cuenta"
+              name="numero_cuenta"
+              value={values.numero_cuenta}
+              onChange={(value) => update('numero_cuenta', value)}
+            />
+          </FormGrid>
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="3. Forma de pago"
+        description="Modalidad de pago pactada para el préstamo."
+        icon={<Wallet size={16} />}
+      >
+        <Field label="Forma de pago del préstamo">
+          <RadioGroup
+            name="forma_pago_prestamo"
+            value={values.forma_pago_prestamo}
+            onChange={(value) =>
+              update('forma_pago_prestamo', value as CreditRequestValues['forma_pago_prestamo'])
+            }
+            options={[
+              { value: 'intereses_mensuales', label: 'Intereses mensuales' },
+              { value: 'capital_mas_interes', label: 'Capital + intereses' },
+            ]}
+          />
+        </Field>
+      </SectionCard>
+
+      <SectionCard
+        title="4. Datos del garante"
+        description="Información personal y de contacto de la persona garante."
+        icon={<ShieldCheck size={16} />}
+      >
+        <FormGrid>
+          <TextInput
+            label="Nombres y apellidos"
+            name="garante_nombre"
+            value={values.garante_nombre}
+            onChange={(value) => update('garante_nombre', value)}
+            className="sm:col-span-2"
+          />
+          <TextInput
+            label="Cédula"
+            name="garante_cedula"
+            value={values.garante_cedula}
+            onChange={(value) => update('garante_cedula', value)}
+          />
+          <TextInput
+            label="Edad"
+            name="garante_edad"
+            value={values.garante_edad}
+            onChange={(value) => update('garante_edad', value)}
+          />
+          <TextInput
+            label="Estado civil"
+            name="garante_estado_civil"
+            value={values.garante_estado_civil}
+            onChange={(value) => update('garante_estado_civil', value)}
+          />
+          <TextInput
+            label="N° de hijos"
+            name="garante_hijos"
+            value={values.garante_hijos}
+            onChange={(value) => update('garante_hijos', value)}
+          />
+          <TextInput
+            label="Teléfono"
+            name="garante_telefono"
+            value={values.garante_telefono}
+            onChange={(value) => update('garante_telefono', value)}
+          />
+          <TextInput
+            label="Actividad / ocupación"
+            name="garante_actividad"
+            value={values.garante_actividad}
+            onChange={(value) => update('garante_actividad', value)}
+          />
+          <TextInput
+            label="Cónyuge"
+            name="garante_conyuge"
+            value={values.garante_conyuge}
+            onChange={(value) => update('garante_conyuge', value)}
+          />
+          <TextInput
+            label="Actividad del cónyuge"
+            name="garante_actividad_conyuge"
+            value={values.garante_actividad_conyuge}
+            onChange={(value) => update('garante_actividad_conyuge', value)}
+          />
+          <TextInput
+            label="Domicilio"
+            name="garante_domicilio"
+            value={values.garante_domicilio}
+            onChange={(value) => update('garante_domicilio', value)}
+            className="sm:col-span-2"
+          />
+        </FormGrid>
+      </SectionCard>
+
+      <SectionCard
+        title="5. Prenda"
+        description="Descripción de la prenda o garantía ofrecida."
+        icon={<Package size={16} />}
+      >
+        <FormGrid>
+          <TextInput
+            label="Propietario"
+            name="prenda_propietario"
+            value={values.prenda_propietario}
+            onChange={(value) => update('prenda_propietario', value)}
+            className="sm:col-span-2"
+          />
+          <TextInput
+            label="Artefacto"
+            name="prenda_artefacto"
+            value={values.prenda_artefacto}
+            onChange={(value) => update('prenda_artefacto', value)}
+          />
+          <TextInput
+            label="Marca"
+            name="prenda_marca"
+            value={values.prenda_marca}
+            onChange={(value) => update('prenda_marca', value)}
+          />
+          <TextInput
+            label="Modelo"
+            name="prenda_modelo"
+            value={values.prenda_modelo}
+            onChange={(value) => update('prenda_modelo', value)}
+          />
+          <TextInput
+            label="Serie"
+            name="prenda_serie"
+            value={values.prenda_serie}
+            onChange={(value) => update('prenda_serie', value)}
+          />
+          <TextInput
+            label="Valor ($)"
+            name="prenda_valor"
+            value={values.prenda_valor}
+            onChange={(value) => update('prenda_valor', value)}
+          />
+          <TextInput
+            label="Modelo 2"
+            name="prenda_modelo_2"
+            value={values.prenda_modelo_2}
+            onChange={(value) => update('prenda_modelo_2', value)}
+          />
+        </FormGrid>
+      </SectionCard>
+
+      <SectionCard
+        title="6. Observaciones y Comité de Crédito"
+        description="Observaciones generales, notas del comité y datos de los integrantes del Comité de Crédito."
+        icon={<Users size={16} />}
+      >
+        <FormGrid>
+          <Field label="Observaciones" htmlFor="observaciones" className="sm:col-span-2">
+            <Textarea
+              id="observaciones"
+              name="observaciones"
+              rows={3}
+              value={values.observaciones}
+              onChange={(event) => update('observaciones', event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Observaciones (continuación)"
+            htmlFor="observaciones_continuacion"
+            className="sm:col-span-2"
+          >
+            <Textarea
+              id="observaciones_continuacion"
+              name="observaciones_continuacion"
+              rows={2}
+              value={values.observaciones_continuacion}
+              onChange={(event) => update('observaciones_continuacion', event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Observación del Comité de Crédito"
+            htmlFor="comite_observacion"
+            className="sm:col-span-2"
+          >
+            <Textarea
+              id="comite_observacion"
+              name="comite_observacion"
+              rows={2}
+              value={values.comite_observacion}
+              onChange={(event) => update('comite_observacion', event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Observación del Comité (continuación)"
+            htmlFor="comite_observacion_continuacion"
+            className="sm:col-span-2"
+          >
+            <Textarea
+              id="comite_observacion_continuacion"
+              name="comite_observacion_continuacion"
+              rows={2}
+              value={values.comite_observacion_continuacion}
+              onChange={(event) => update('comite_observacion_continuacion', event.target.value)}
+            />
+          </Field>
+        </FormGrid>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {([1, 2, 3, 4] as const).map((index) => {
+            const nameKey = `comite_${index}_nombre` as const
+            const cedulaKey = `comite_${index}_cedula` as const
+            return (
+              <div
+                key={index}
+                className="space-y-3 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3.5"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  Integrante {index} del Comité
+                </p>
+                <FormGrid>
+                  <TextInput
+                    label="Nombres y apellidos"
+                    name={nameKey}
+                    value={values[nameKey]}
+                    onChange={(value) => update(nameKey, value)}
+                  />
+                  <TextInput
+                    label="Cédula"
+                    name={cedulaKey}
+                    value={values[cedulaKey]}
+                    onChange={(value) => update(cedulaKey, value)}
+                  />
+                </FormGrid>
+              </div>
+            )
+          })}
+        </div>
+      </SectionCard>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          <p className="max-w-xl text-xs leading-relaxed text-[var(--muted-foreground)]">
+            El botón <strong className="text-[var(--foreground)]">Generar documento</strong>{' '}
+            descarga un archivo PDF real de 2 páginas A4 con la plantilla oficial de la Caja de
+            Ahorro Innovación del Agro.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" icon={<RotateCcw size={15} />} onClick={resetForm}>
+              Limpiar formulario
+            </Button>
+            <Button
+              icon={<Download size={15} />}
+              loading={generating}
+              onClick={() => void handleGenerate()}
+            >
+              Generar documento
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+function SectionCard({
+  title,
+  description,
+  icon,
+  children,
+}: {
+  title: string
+  description?: string
+  icon?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Card>
+      <CardHeader title={title} description={description} icon={icon} />
+      <div className="p-4 sm:p-5">{children}</div>
+    </Card>
+  )
+}
+
+function TextInput({
+  label,
+  name,
+  value,
+  onChange,
+  placeholder,
+  type = 'text',
+  className,
+}: {
+  label: string
+  name: keyof CreditRequestValues
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  type?: string
+  className?: string
+}) {
+  return (
+    <Field label={label} htmlFor={name} className={className}>
+      <Input
+        id={name}
+        name={name}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
+  )
+}
+
+function RadioGroup({
+  name,
+  value,
+  onChange,
+  options,
+}: {
+  name: string
+  value: string
+  onChange: (value: string) => void
+  options: Array<{ value: string; label: string }>
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const checked = value === option.value
+        return (
+          <label
+            key={option.value}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors',
+              checked
+                ? 'border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]'
+                : 'border-[var(--border)] bg-white text-[var(--foreground)] hover:bg-[var(--muted)]',
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={checked}
+              onChange={() => onChange(option.value)}
+              className="h-4 w-4 accent-[var(--primary)]"
+            />
+            {option.label}
+          </label>
+        )
+      })}
+    </div>
+  )
+}

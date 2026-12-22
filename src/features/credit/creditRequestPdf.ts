@@ -1,0 +1,815 @@
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+
+export type CreditRequestDesembolso = '' | 'efectivo' | 'transferencia'
+export type CreditRequestTipoCuenta = '' | 'ahorro' | 'corriente'
+export type CreditRequestFormaPago = '' | 'intereses_mensuales' | 'capital_mas_interes'
+
+export type CreditRequestValues = {
+  usuario_numero: string
+  solicitud_numero: string
+  tipo_credito: string
+  fecha: string
+
+  solicitante_nombre: string
+  solicitante_cedula: string
+  solicitante_edad: string
+  solicitante_estado_civil: string
+  solicitante_hijos: string
+  solicitante_telefono: string
+  solicitante_actividad: string
+  solicitante_conyuge: string
+  solicitante_actividad_conyuge: string
+  solicitante_domicilio: string
+
+  monto_solicitado: string
+  plazo: string
+  desembolso: CreditRequestDesembolso
+  destino_credito: string
+  destino_credito_continuacion: string
+  institucion_financiera: string
+  tipo_cuenta: CreditRequestTipoCuenta
+  numero_cuenta: string
+
+  forma_pago_prestamo: CreditRequestFormaPago
+
+  garante_nombre: string
+  garante_cedula: string
+  garante_edad: string
+  garante_estado_civil: string
+  garante_hijos: string
+  garante_telefono: string
+  garante_actividad: string
+  garante_conyuge: string
+  garante_actividad_conyuge: string
+  garante_domicilio: string
+
+  prenda_propietario: string
+  prenda_artefacto: string
+  prenda_marca: string
+  prenda_modelo: string
+  prenda_serie: string
+  prenda_valor: string
+  prenda_modelo_2: string
+
+  observaciones: string
+  observaciones_continuacion: string
+  comite_observacion: string
+  comite_observacion_continuacion: string
+  comite_1_nombre: string
+  comite_1_cedula: string
+  comite_2_nombre: string
+  comite_2_cedula: string
+  comite_3_nombre: string
+  comite_3_cedula: string
+  comite_4_nombre: string
+  comite_4_cedula: string
+}
+
+const PAGE_WIDTH = 595.28
+const PAGE_HEIGHT = 841.89
+const MARGIN = 34
+const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
+const ROW_HEIGHT = 30
+
+const BLACK = rgb(0, 0, 0)
+const WHITE = rgb(1, 1, 1)
+const LIGHT_FILL = rgb(0.94, 0.94, 0.94)
+const FOOTER_COLOR = rgb(0.3, 0.3, 0.3)
+
+const WINANSI_EXTRAS = new Set(
+  Array.from('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'),
+)
+
+type PdfFonts = {
+  regular: PDFFont
+  bold: PDFFont
+}
+
+type FieldSpec = {
+  kind?: 'field'
+  label: string
+  value: string
+  flex: number
+}
+
+type RadioSpec = {
+  kind: 'radio'
+  label: string
+  selected: string
+  options: Array<{ value: string; label: string }>
+  flex: number
+}
+
+type RowSpec = FieldSpec | RadioSpec
+
+function sanitizeForPdf(value: string | null | undefined): string {
+  return Array.from(value ?? '')
+    .map((char) => {
+      if (char === '\n' || char === '\r' || char === '\t') return char === '\t' ? ' ' : char
+      const code = char.codePointAt(0) ?? 0
+      if ((code >= 32 && code <= 126) || (code >= 160 && code <= 255)) return char
+      if (WINANSI_EXTRAS.has(char)) return char
+      if (char === '✓' || char === '✔') return 'X'
+      if (char === '→') return '->'
+      if (char === '←') return '<-'
+      return ''
+    })
+    .join('')
+}
+
+function formatDateForPdf(value: string): string {
+  const raw = value.trim()
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return raw
+  return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+function fitText(
+  text: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number,
+): { text: string; size: number } {
+  let clean = sanitizeForPdf(text).replace(/\s+/g, ' ').trim()
+  if (!clean) return { text: '', size }
+  let nextSize = size
+  while (nextSize > 5.2 && font.widthOfTextAtSize(clean, nextSize) > maxWidth) {
+    nextSize -= 0.25
+  }
+  if (font.widthOfTextAtSize(clean, nextSize) > maxWidth) {
+    while (clean.length > 1 && font.widthOfTextAtSize(`${clean}…`, nextSize) > maxWidth) {
+      clean = clean.slice(0, -1)
+    }
+    clean = `${clean}…`
+  }
+  return { text: clean, size: nextSize }
+}
+
+function wrapText(
+  text: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number,
+): string[] {
+  const paragraphs = sanitizeForPdf(text).replace(/\r/g, '').split('\n')
+  const lines: string[] = []
+
+  for (const paragraph of paragraphs) {
+    if (!paragraph.trim()) {
+      lines.push('')
+      continue
+    }
+    const words = paragraph.trim().split(/\s+/)
+    let current = ''
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word
+      if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+        current = candidate
+        continue
+      }
+      if (current) {
+        lines.push(current)
+        current = ''
+      }
+      if (font.widthOfTextAtSize(word, size) > maxWidth) {
+        let chunk = ''
+        for (const char of Array.from(word)) {
+          const next = `${chunk}${char}`
+          if (chunk && font.widthOfTextAtSize(next, size) > maxWidth) {
+            lines.push(chunk)
+            chunk = char
+          } else {
+            chunk = next
+          }
+        }
+        current = chunk
+      } else {
+        current = word
+      }
+    }
+    if (current) lines.push(current)
+  }
+
+  return lines.length > 0 ? lines : ['']
+}
+
+function drawCheckbox(
+  page: PDFPage,
+  x: number,
+  y: number,
+  checked: boolean,
+  size = 7.5,
+): void {
+  page.drawRectangle({
+    x,
+    y,
+    width: size,
+    height: size,
+    borderColor: BLACK,
+    borderWidth: 0.7,
+    color: WHITE,
+  })
+  if (!checked) return
+  page.drawLine({
+    start: { x: x + 1.4, y: y + size * 0.48 },
+    end: { x: x + size * 0.42, y: y + 1.5 },
+    thickness: 1.1,
+    color: BLACK,
+  })
+  page.drawLine({
+    start: { x: x + size * 0.42, y: y + 1.5 },
+    end: { x: x + size - 1.3, y: y + size - 1.4 },
+    thickness: 1.1,
+    color: BLACK,
+  })
+}
+
+function drawRow(
+  page: PDFPage,
+  topY: number,
+  specs: RowSpec[],
+  fonts: PdfFonts,
+): number {
+  const gap = specs.length > 1 ? 10 : 0
+  const totalFlex = specs.reduce((sum, spec) => sum + spec.flex, 0)
+  const availableWidth = CONTENT_WIDTH - gap * (specs.length - 1)
+  let x = MARGIN
+
+  for (const spec of specs) {
+    const width = (spec.flex / totalFlex) * availableWidth
+    const label = fitText(spec.label, fonts.bold, 6.2, width - 2)
+    page.drawText(label.text, {
+      x: x + 1,
+      y: topY - 7.5,
+      size: label.size,
+      font: fonts.bold,
+      color: BLACK,
+    })
+
+    page.drawLine({
+      start: { x: x + 1, y: topY - 22 },
+      end: { x: x + width - 1, y: topY - 22 },
+      thickness: 0.5,
+      color: BLACK,
+    })
+
+    if (spec.kind === 'radio') {
+      let optionX = x + 3
+      const optionBaseline = topY - 19.5
+      for (const option of spec.options) {
+        const optionLabel = sanitizeForPdf(option.label)
+        const labelWidth = fonts.regular.widthOfTextAtSize(optionLabel, 8)
+        if (optionX + 7.5 + 3 + labelWidth > x + width - 2) break
+        drawCheckbox(page, optionX, topY - 21.5, spec.selected === option.value)
+        page.drawText(optionLabel, {
+          x: optionX + 10.5,
+          y: optionBaseline,
+          size: 8,
+          font: fonts.regular,
+          color: BLACK,
+        })
+        optionX += 10.5 + labelWidth + 13
+      }
+    } else {
+      const value = fitText(spec.value, fonts.regular, 8.5, width - 4)
+      if (value.text) {
+        page.drawText(value.text, {
+          x: x + 1,
+          y: topY - 19.5,
+          size: value.size,
+          font: fonts.regular,
+          color: BLACK,
+        })
+      }
+    }
+
+    x += width + gap
+  }
+
+  return topY - ROW_HEIGHT
+}
+
+function drawSectionBar(
+  page: PDFPage,
+  topY: number,
+  title: string,
+  fonts: PdfFonts,
+): number {
+  page.drawRectangle({
+    x: MARGIN,
+    y: topY - 16,
+    width: CONTENT_WIDTH,
+    height: 16,
+    color: LIGHT_FILL,
+    borderColor: BLACK,
+    borderWidth: 0.7,
+  })
+  page.drawText(sanitizeForPdf(title), {
+    x: MARGIN + 5,
+    y: topY - 11.2,
+    size: 8.5,
+    font: fonts.bold,
+    color: BLACK,
+  })
+  return topY - 22
+}
+
+function drawSmallLabel(
+  page: PDFPage,
+  topY: number,
+  label: string,
+  fonts: PdfFonts,
+): number {
+  page.drawText(sanitizeForPdf(label), {
+    x: MARGIN + 1,
+    y: topY - 7,
+    size: 6.2,
+    font: fonts.bold,
+    color: BLACK,
+  })
+  return topY - 10
+}
+
+function drawTextBox(
+  page: PDFPage,
+  topY: number,
+  height: number,
+  value: string,
+  fonts: PdfFonts,
+): number {
+  page.drawRectangle({
+    x: MARGIN,
+    y: topY - height,
+    width: CONTENT_WIDTH,
+    height,
+    borderColor: BLACK,
+    borderWidth: 0.8,
+    color: WHITE,
+  })
+
+  const maxWidth = CONTENT_WIDTH - 10
+  let fontSize = 8.5
+  let lineHeight = 11.2
+  let lines = wrapText(value, fonts.regular, fontSize, maxWidth)
+  let maxLines = Math.max(1, Math.floor((height - 8) / lineHeight))
+
+  while (lines.length > maxLines && fontSize > 6.5) {
+    fontSize -= 0.5
+    lineHeight = fontSize * 1.32
+    lines = wrapText(value, fonts.regular, fontSize, maxWidth)
+    maxLines = Math.max(1, Math.floor((height - 8) / lineHeight))
+  }
+
+  const visibleLines = lines.slice(0, maxLines)
+  let baseline = topY - 4 - fontSize
+  for (const line of visibleLines) {
+    if (line) {
+      page.drawText(line, {
+        x: MARGIN + 5,
+        y: baseline,
+        size: fontSize,
+        font: fonts.regular,
+        color: BLACK,
+      })
+    }
+    baseline -= lineHeight
+  }
+
+  return topY - height
+}
+
+function drawHeader(
+  page: PDFPage,
+  values: CreditRequestValues,
+  fonts: PdfFonts,
+): number {
+  const topY = 806
+  const height = 28
+  const bottomY = topY - height
+  const columns = [
+    { label: 'USUARIO N°', value: values.usuario_numero, width: 112 },
+    { label: 'SOLICITUD N°', value: values.solicitud_numero, width: 126 },
+    { label: 'TIPO DE CRÉDITO', value: values.tipo_credito, width: 156 },
+    { label: 'FECHA', value: formatDateForPdf(values.fecha), width: 0 },
+  ]
+  columns[3]!.width = CONTENT_WIDTH - columns.slice(0, 3).reduce((sum, col) => sum + col.width, 0)
+
+  let x = MARGIN
+  for (const column of columns) {
+    page.drawRectangle({
+      x,
+      y: bottomY,
+      width: column.width,
+      height,
+      borderColor: BLACK,
+      borderWidth: 0.8,
+      color: WHITE,
+    })
+    page.drawText(column.label, {
+      x: x + 4,
+      y: bottomY + 18,
+      size: 6.2,
+      font: fonts.bold,
+      color: BLACK,
+    })
+    const value = fitText(column.value, fonts.regular, 8.5, column.width - 8)
+    if (value.text) {
+      page.drawText(value.text, {
+        x: x + 4,
+        y: bottomY + 6,
+        size: value.size,
+        font: fonts.regular,
+        color: BLACK,
+      })
+    }
+    x += column.width
+  }
+
+  const title = 'SOLICITUD DE CREDITO DE LA CAJA DE AHORRO INNOVACION DEL AGRO'
+  const titleSize = 11.5
+  const titleWidth = fonts.bold.widthOfTextAtSize(title, titleSize)
+  page.drawText(title, {
+    x: (PAGE_WIDTH - titleWidth) / 2,
+    y: 760,
+    size: titleSize,
+    font: fonts.bold,
+    color: BLACK,
+  })
+  page.drawLine({
+    start: { x: MARGIN, y: 755 },
+    end: { x: PAGE_WIDTH - MARGIN, y: 755 },
+    thickness: 1.1,
+    color: BLACK,
+  })
+
+  return 746
+}
+
+function drawSignatureBoxes(
+  page: PDFPage,
+  topY: number,
+  height: number,
+  fonts: PdfFonts,
+): number {
+  const gap = 16
+  const width = (CONTENT_WIDTH - gap) / 2
+  const labels = ['FIRMA DEL SOLICITANTE', 'FIRMA DEL GARANTE']
+
+  labels.forEach((label, index) => {
+    const x = MARGIN + index * (width + gap)
+    page.drawRectangle({
+      x,
+      y: topY - height,
+      width,
+      height,
+      borderColor: BLACK,
+      borderWidth: 0.9,
+      color: WHITE,
+    })
+    const size = 7.8
+    const labelWidth = fonts.bold.widthOfTextAtSize(label, size)
+    page.drawText(label, {
+      x: x + (width - labelWidth) / 2,
+      y: topY - height + 8,
+      size,
+      font: fonts.bold,
+      color: BLACK,
+    })
+  })
+
+  return topY - height
+}
+
+function drawCommitteeTitleBox(
+  page: PDFPage,
+  topY: number,
+  height: number,
+  fonts: PdfFonts,
+): number {
+  const text = sanitizeForPdf(
+    'PARA USO EXCLUSIVO DEL COMITÉ DE CRÉDITO DE LA CAJA DE AHORRO “INNOVACIÓN DEL AGRO”',
+  )
+  page.drawRectangle({
+    x: MARGIN,
+    y: topY - height,
+    width: CONTENT_WIDTH,
+    height,
+    borderColor: BLACK,
+    borderWidth: 0.9,
+    color: LIGHT_FILL,
+  })
+  const fitted = fitText(text, fonts.bold, 8.5, CONTENT_WIDTH - 12)
+  page.drawText(fitted.text, {
+    x: (PAGE_WIDTH - fonts.bold.widthOfTextAtSize(fitted.text, fitted.size)) / 2,
+    y: topY - height / 2 - fitted.size * 0.34,
+    size: fitted.size,
+    font: fonts.bold,
+    color: BLACK,
+  })
+  return topY - height
+}
+
+function drawCommitteeTable(
+  page: PDFPage,
+  topY: number,
+  values: CreditRequestValues,
+  fonts: PdfFonts,
+): number {
+  const headerHeight = 20
+  const rowHeight = 32
+  const columns = [
+    { label: 'NOMBRES Y APELLIDOS', ratio: 0.55 },
+    { label: 'CÉDULA', ratio: 0.22 },
+    { label: 'FIRMA', ratio: 0.23 },
+  ]
+  const totalHeight = headerHeight + rowHeight * 4
+  const bottomY = topY - totalHeight
+
+  page.drawRectangle({
+    x: MARGIN,
+    y: bottomY,
+    width: CONTENT_WIDTH,
+    height: totalHeight,
+    borderColor: BLACK,
+    borderWidth: 1,
+    color: WHITE,
+  })
+
+  const colWidths = columns.map((col) => col.ratio * CONTENT_WIDTH)
+  const colXs = [MARGIN]
+  for (let index = 0; index < colWidths.length - 1; index += 1) {
+    colXs.push(colXs[index]! + colWidths[index]!)
+  }
+
+  for (let index = 1; index < colXs.length; index += 1) {
+    page.drawLine({
+      start: { x: colXs[index]!, y: bottomY },
+      end: { x: colXs[index]!, y: topY },
+      thickness: 0.8,
+      color: BLACK,
+    })
+  }
+
+  page.drawLine({
+    start: { x: MARGIN, y: topY - headerHeight },
+    end: { x: PAGE_WIDTH - MARGIN, y: topY - headerHeight },
+    thickness: 0.8,
+    color: BLACK,
+  })
+
+  columns.forEach((column, index) => {
+    const labelWidth = fonts.bold.widthOfTextAtSize(column.label, 7)
+    page.drawText(column.label, {
+      x: colXs[index]! + (colWidths[index]! - labelWidth) / 2,
+      y: topY - 13.5,
+      size: 7,
+      font: fonts.bold,
+      color: BLACK,
+    })
+  })
+
+  const rows = [
+    { name: values.comite_1_nombre, cedula: values.comite_1_cedula },
+    { name: values.comite_2_nombre, cedula: values.comite_2_cedula },
+    { name: values.comite_3_nombre, cedula: values.comite_3_cedula },
+    { name: values.comite_4_nombre, cedula: values.comite_4_cedula },
+  ]
+
+  rows.forEach((row, index) => {
+    const rowTop = topY - headerHeight - index * rowHeight
+    const rowBottom = rowTop - rowHeight
+    if (index > 0) {
+      page.drawLine({
+        start: { x: MARGIN, y: rowTop },
+        end: { x: PAGE_WIDTH - MARGIN, y: rowTop },
+        thickness: 0.8,
+        color: BLACK,
+      })
+    }
+    const baseline = rowBottom + 11
+
+    const name = fitText(row.name, fonts.regular, 8, colWidths[0]! - 8)
+    if (name.text) {
+      page.drawText(name.text, {
+        x: colXs[0]! + 4,
+        y: baseline,
+        size: name.size,
+        font: fonts.regular,
+        color: BLACK,
+      })
+    }
+
+    const cedula = fitText(row.cedula, fonts.regular, 8, colWidths[1]! - 8)
+    if (cedula.text) {
+      page.drawText(cedula.text, {
+        x:
+          colXs[1]! +
+          (colWidths[1]! - fonts.regular.widthOfTextAtSize(cedula.text, cedula.size)) / 2,
+        y: baseline,
+        size: cedula.size,
+        font: fonts.regular,
+        color: BLACK,
+      })
+    }
+  })
+
+  return bottomY
+}
+
+function drawFooter(page: PDFPage, text: string, fonts: PdfFonts): void {
+  const size = 6.5
+  const width = fonts.regular.widthOfTextAtSize(text, size)
+  page.drawText(text, {
+    x: (PAGE_WIDTH - width) / 2,
+    y: 18,
+    size,
+    font: fonts.regular,
+    color: FOOTER_COLOR,
+  })
+}
+
+function drawPageOne(
+  page: PDFPage,
+  values: CreditRequestValues,
+  fonts: PdfFonts,
+): void {
+  let y = drawHeader(page, values, fonts)
+
+  y = drawSectionBar(page, y, '1. DATOS DEL SOLICITANTE', fonts)
+  y = drawRow(page, y, [
+    { label: 'NOMBRES Y APELLIDOS', value: values.solicitante_nombre, flex: 1 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'CÉDULA', value: values.solicitante_cedula, flex: 0.3 },
+    { label: 'EDAD', value: values.solicitante_edad, flex: 0.14 },
+    { label: 'ESTADO CIVIL', value: values.solicitante_estado_civil, flex: 0.26 },
+    { label: 'N° DE HIJOS', value: values.solicitante_hijos, flex: 0.3 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'TELÉFONO', value: values.solicitante_telefono, flex: 0.32 },
+    { label: 'ACTIVIDAD / OCUPACIÓN', value: values.solicitante_actividad, flex: 0.68 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'CÓNYUGE', value: values.solicitante_conyuge, flex: 0.55 },
+    { label: 'ACTIVIDAD DEL CÓNYUGE', value: values.solicitante_actividad_conyuge, flex: 0.45 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'DOMICILIO', value: values.solicitante_domicilio, flex: 1 },
+  ], fonts)
+
+  y = drawSectionBar(page, y, '2. DATOS DEL CRÉDITO', fonts)
+  y = drawRow(page, y, [
+    { label: 'MONTO SOLICITADO ($)', value: values.monto_solicitado, flex: 0.28 },
+    { label: 'PLAZO', value: values.plazo, flex: 0.18 },
+    {
+      kind: 'radio',
+      label: 'FORMA DE DESEMBOLSO',
+      selected: values.desembolso,
+      flex: 0.54,
+      options: [
+        { value: 'efectivo', label: 'Efectivo' },
+        { value: 'transferencia', label: 'Transferencia' },
+      ],
+    },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'DESTINO DEL CRÉDITO', value: values.destino_credito, flex: 1 },
+  ], fonts)
+  y = drawRow(page, y, [
+    {
+      label: 'DESTINO DEL CRÉDITO (CONTINUACIÓN)',
+      value: values.destino_credito_continuacion,
+      flex: 1,
+    },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'INSTITUCIÓN FINANCIERA', value: values.institucion_financiera, flex: 0.36 },
+    {
+      kind: 'radio',
+      label: 'TIPO DE CUENTA',
+      selected: values.tipo_cuenta,
+      flex: 0.3,
+      options: [
+        { value: 'ahorro', label: 'Ahorro' },
+        { value: 'corriente', label: 'Corriente' },
+      ],
+    },
+    { label: 'NÚMERO DE CUENTA', value: values.numero_cuenta, flex: 0.34 },
+  ], fonts)
+
+  y = drawSectionBar(page, y, '3. FORMA DE PAGO', fonts)
+  y = drawRow(page, y, [
+    {
+      kind: 'radio',
+      label: 'FORMA DE PAGO DEL PRÉSTAMO',
+      selected: values.forma_pago_prestamo,
+      flex: 1,
+      options: [
+        { value: 'intereses_mensuales', label: 'Intereses mensuales' },
+        { value: 'capital_mas_interes', label: 'Capital + intereses' },
+      ],
+    },
+  ], fonts)
+
+  y = drawSectionBar(page, y, '4. DATOS DEL GARANTE', fonts)
+  y = drawRow(page, y, [
+    { label: 'NOMBRES Y APELLIDOS', value: values.garante_nombre, flex: 1 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'CÉDULA', value: values.garante_cedula, flex: 0.3 },
+    { label: 'EDAD', value: values.garante_edad, flex: 0.14 },
+    { label: 'ESTADO CIVIL', value: values.garante_estado_civil, flex: 0.26 },
+    { label: 'N° DE HIJOS', value: values.garante_hijos, flex: 0.3 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'TELÉFONO', value: values.garante_telefono, flex: 0.32 },
+    { label: 'ACTIVIDAD / OCUPACIÓN', value: values.garante_actividad, flex: 0.68 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'CÓNYUGE', value: values.garante_conyuge, flex: 0.55 },
+    { label: 'ACTIVIDAD DEL CÓNYUGE', value: values.garante_actividad_conyuge, flex: 0.45 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'DOMICILIO', value: values.garante_domicilio, flex: 1 },
+  ], fonts)
+
+  y = drawSectionBar(page, y, '5. PRENDA', fonts)
+  y = drawRow(page, y, [
+    { label: 'PROPIETARIO', value: values.prenda_propietario, flex: 1 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'ARTEFACTO', value: values.prenda_artefacto, flex: 0.38 },
+    { label: 'MARCA', value: values.prenda_marca, flex: 0.28 },
+    { label: 'MODELO', value: values.prenda_modelo, flex: 0.34 },
+  ], fonts)
+  y = drawRow(page, y, [
+    { label: 'SERIE', value: values.prenda_serie, flex: 0.32 },
+    { label: 'VALOR ($)', value: values.prenda_valor, flex: 0.26 },
+    { label: 'MODELO 2', value: values.prenda_modelo_2, flex: 0.42 },
+  ], fonts)
+
+  drawFooter(page, 'Página 1 de 2', fonts)
+}
+
+function drawPageTwo(
+  page: PDFPage,
+  values: CreditRequestValues,
+  fonts: PdfFonts,
+): void {
+  let y = drawSectionBar(page, 806, 'OBSERVACIONES', fonts)
+  y = drawTextBox(page, y, 70, values.observaciones, fonts)
+  y -= 4
+  y = drawSmallLabel(page, y, 'CONTINUACIÓN', fonts)
+  y = drawTextBox(page, y, 46, values.observaciones_continuacion, fonts)
+  y -= 8
+
+  y = drawSectionBar(page, y, '6.- FIRMAS RESPONSABLES', fonts)
+  y = drawSignatureBoxes(page, y, 78, fonts)
+  y -= 10
+
+  y = drawCommitteeTitleBox(page, y, 32, fonts)
+  y -= 8
+  y = drawSmallLabel(page, y, 'OBSERVACIONES DEL COMITÉ DE CRÉDITO', fonts)
+  y = drawTextBox(page, y, 44, values.comite_observacion, fonts)
+  y -= 4
+  y = drawSmallLabel(page, y, 'CONTINUACIÓN', fonts)
+  y = drawTextBox(page, y, 36, values.comite_observacion_continuacion, fonts)
+  y -= 12
+
+  drawCommitteeTable(page, y, values, fonts)
+  drawFooter(page, 'Página 2 de 2', fonts)
+}
+
+export async function generateCreditRequestPdf(
+  values: CreditRequestValues,
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.setTitle('Solicitud de Crédito de la Caja de Ahorro Innovación del Agro')
+  pdfDoc.setAuthor('Caja de Ahorro Innovación del Agro')
+  pdfDoc.setSubject('Solicitud de Crédito')
+  pdfDoc.setCreator('Caja de Ahorro Innovación del Agro')
+
+  const regular = await pdfDoc.embedFont(StandardFonts.Helvetica)
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold)
+  const fonts: PdfFonts = { regular, bold }
+
+  const pageOne = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+  const pageTwo = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+  drawPageOne(pageOne, values, fonts)
+  drawPageTwo(pageTwo, values, fonts)
+
+  return pdfDoc.save()
+}
+
+export function creditRequestPdfFileName(values: CreditRequestValues): string {
+  const slug = (value: string) =>
+    sanitizeForPdf(value)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40)
+  const name = slug(values.solicitante_nombre) || 'Socio'
+  const number = slug(values.solicitud_numero)
+  return `Solicitud_Credito_${name}${number ? `_${number}` : ''}.pdf`
+}

@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  FilePlus,
   FileText,
   HandCoins,
   MessageCircle,
@@ -75,8 +76,9 @@ import {
   sendWhatsAppMessage,
 } from '@/lib/whatsapp'
 import { useAuthStore } from '@/stores/useAuthStore'
+import CreditRequestForm from '@/features/credit/CreditRequestForm'
 
-type AdminTab = 'ventanilla' | 'comite' | 'gerencia' | 'catalogo'
+type AdminTab = 'solicitud' | 'ventanilla' | 'comite' | 'gerencia' | 'catalogo'
 type DetailMode = 'ventanilla' | 'comite' | 'gerencia'
 
 const MODALITY_OPTIONS = [
@@ -154,7 +156,13 @@ export default function CreditAdminPage() {
   const canCatalog = useAuthStore((state) => state.can('loans.policy'))
 
   const tabs = useMemo<Array<{ key: AdminTab; label: string; icon: ReactNode }>>(() => {
-    const items: Array<{ key: AdminTab; label: string; icon: ReactNode }> = []
+    const items: Array<{ key: AdminTab; label: string; icon: ReactNode }> = [
+      {
+        key: 'solicitud',
+        label: 'Solicitud de crédito',
+        icon: <FilePlus size={14} />,
+      },
+    ]
     if (canWindow) {
       items.push({ key: 'ventanilla', label: '1. Solicitudes (Ventanilla)', icon: <FileText size={14} /> })
     }
@@ -203,6 +211,7 @@ export default function CreditAdminPage() {
         className="mb-4"
       />
 
+      {activeTab === 'solicitud' ? <CreditRequestForm /> : null}
       {activeTab === 'ventanilla' ? <WindowTab /> : null}
       {activeTab === 'comite' ? <CommitteeTab /> : null}
       {activeTab === 'gerencia' ? <ManagementTab /> : null}
