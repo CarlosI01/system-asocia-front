@@ -753,16 +753,23 @@ export default function CreditRequestForm() {
             value={values.prenda_modelo_2}
             onChange={(value) => update('prenda_modelo_2', value)}
           />
-          <Field label="Observaciones" htmlFor="observaciones" className="sm:col-span-2">
+        </FormGrid>
+        <div className="mt-4">
+          <Field
+            label="Observaciones"
+            htmlFor="observaciones"
+            hint="Observaciones generales de la solicitud. Se imprimen en la parte superior de la página 2 del PDF."
+          >
             <Textarea
               id="observaciones"
               name="observaciones"
               rows={3}
+              className="min-h-[96px]"
               value={values.observaciones}
               onChange={(event) => update('observaciones', event.target.value)}
             />
           </Field>
-        </FormGrid>
+        </div>
       </SectionCard>
 
       <SectionCard
