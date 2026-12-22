@@ -14,7 +14,6 @@ import {
   type ConvocationSheetData,
 } from '@/features/secretariat/ConvocationSheet'
 import {
-  DEFAULT_CLOSING_AGENDA_POINT,
   FIXED_ATTENDANCE_NOTE,
   normalizeConvocationAgenda,
   splitConvocationAgenda,
@@ -46,7 +45,7 @@ function initialAgendaState(meeting: SecretariatMeeting | null): {
   closing: AgendaRow | null
 } {
   if (!meeting) {
-    return { dynamic: [], closing: newAgendaRow(DEFAULT_CLOSING_AGENDA_POINT) }
+    return { dynamic: [], closing: newAgendaRow('') }
   }
 
   const raw = meeting.agendaItems?.length
@@ -58,12 +57,7 @@ function initialAgendaState(meeting: SecretariatMeeting | null): {
 
   return {
     dynamic: split.dynamic.map((item) => newAgendaRow(item)),
-    closing:
-      split.closing !== null
-        ? newAgendaRow(split.closing)
-        : raw.length === 0
-          ? newAgendaRow(DEFAULT_CLOSING_AGENDA_POINT)
-          : null,
+    closing: split.closing !== null ? newAgendaRow(split.closing) : null,
   }
 }
 
@@ -429,7 +423,7 @@ export function ConvocationEditorModal({
                     className="min-h-[58px]"
                     value={closingRow.text}
                     aria-label={`Punto ${dynamicAgenda.length + 3} del orden del día`}
-                    placeholder="Clausura."
+                    placeholder="Escribe el punto del orden del día"
                     onChange={(event) =>
                       setClosingRow((current) =>
                         current ? { ...current, text: event.target.value } : current,
@@ -441,7 +435,7 @@ export function ConvocationEditorModal({
                     size="sm"
                     icon={<Trash2 size={14} />}
                     aria-label={`Eliminar punto ${dynamicAgenda.length + 3}`}
-                    title="Eliminar Clausura"
+                    title="Eliminar punto final"
                     onClick={() => setClosingRow(null)}
                   />
                 </div>
@@ -449,9 +443,9 @@ export function ConvocationEditorModal({
                 <button
                   type="button"
                   className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--primary)] hover:underline"
-                  onClick={() => setClosingRow(newAgendaRow(DEFAULT_CLOSING_AGENDA_POINT))}
+                  onClick={() => setClosingRow(newAgendaRow(''))}
                 >
-                  <Plus size={13} /> Restaurar {DEFAULT_CLOSING_AGENDA_POINT}
+                  <Plus size={13} /> Agregar punto final
                 </button>
               )}
             </div>

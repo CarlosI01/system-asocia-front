@@ -12,8 +12,6 @@ export const FIXED_FIRST_AGENDA_POINT = 'Constatación del quórum reglamentario
 /** Texto provisional editable desde esta constante. */
 export const FIXED_PENULTIMATE_AGENDA_POINT = 'Lectura y Aprobación del acta.'
 
-export const DEFAULT_CLOSING_AGENDA_POINT = 'Clausura.'
-
 const LEGACY_PENULTIMATE_AGENDA_POINT = 'Varios / Asuntos generales.'
 
 function normalizePoint(value: string): string {
@@ -85,7 +83,7 @@ export function splitConvocationAgenda(items: readonly string[] | null | undefin
     const key = comparablePointKey(item)
     if (key === firstKey || isFixedPenultimatePoint(item)) continue
     if (isClosingAgendaPoint(item)) {
-      closing = DEFAULT_CLOSING_AGENDA_POINT
+      closing = item
       continue
     }
     if (seen.has(key)) continue
@@ -98,7 +96,7 @@ export function splitConvocationAgenda(items: readonly string[] | null | undefin
 
 /**
  * Garantiza el orden oficial:
- * [1] punto fijo inicial -> puntos dinámicos -> penúltimo fijo con fecha -> Clausura opcional.
+ * [1] punto fijo inicial -> puntos dinámicos -> penúltimo fijo con fecha -> punto final opcional.
  */
 export function normalizeConvocationAgenda(
   items: readonly string[] | null | undefined,
