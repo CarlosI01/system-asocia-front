@@ -51,6 +51,7 @@ export type CreditRequestValues = {
   prenda_modelo_2: string
 
   observaciones: string
+  comite_observacion: string
   comite_1_nombre: string
   comite_1_cedula: string
   comite_2_nombre: string
@@ -781,11 +782,8 @@ function drawPageTwo(
 
   y = drawCommitteeTitleBox(page, y, 32, fonts)
   y -= 8
-  y = drawSmallLabel(page, y, 'OBSERVACIONES DEL COMITÉ DE CRÉDITO', fonts)
-  y = drawTextBox(page, y, 44, '', fonts)
-  y -= 4
-  y = drawSmallLabel(page, y, 'CONTINUACIÓN', fonts)
-  y = drawTextBox(page, y, 36, '', fonts)
+  y = drawSmallLabel(page, y, 'OBSERVACIÓN:', fonts)
+  y = drawTextBox(page, y, 84, values.comite_observacion, fonts)
   y -= 12
 
   drawCommitteeTable(page, y, values, fonts)

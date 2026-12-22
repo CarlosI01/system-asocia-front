@@ -81,6 +81,7 @@ const BASE_VALUES: CreditRequestValues = {
   prenda_modelo_2: '',
 
   observaciones: '',
+  comite_observacion: '',
   comite_1_nombre: '',
   comite_1_cedula: '',
   comite_2_nombre: '',
@@ -703,8 +704,8 @@ export default function CreditRequestForm() {
       </SectionCard>
 
       <SectionCard
-        title="5. Prenda"
-        description="Descripción de la prenda o garantía ofrecida."
+        title="5. Datos de prenda en garantía"
+        description="Descripción de la prenda o garantía ofrecida y observaciones generales de la solicitud."
         icon={<Package size={16} />}
       >
         <FormGrid>
@@ -741,10 +742,10 @@ export default function CreditRequestForm() {
             onChange={(value) => update('prenda_valor', value)}
           />
           <TextInput
-              label="Modelo"
-              name="prenda_modelo"
-              value={values.prenda_modelo}
-              onChange={(value) => update('prenda_modelo', value)}
+            label="Modelo"
+            name="prenda_modelo"
+            value={values.prenda_modelo}
+            onChange={(value) => update('prenda_modelo', value)}
           />
           <TextInput
             label="Modelo 2"
@@ -752,15 +753,6 @@ export default function CreditRequestForm() {
             value={values.prenda_modelo_2}
             onChange={(value) => update('prenda_modelo_2', value)}
           />
-        </FormGrid>
-      </SectionCard>
-
-      <SectionCard
-        title="6. Observaciones y Comité de Crédito"
-        description="Observaciones generales y datos de los integrantes del Comité de Crédito."
-        icon={<Users size={16} />}
-      >
-        <FormGrid>
           <Field label="Observaciones" htmlFor="observaciones" className="sm:col-span-2">
             <Textarea
               id="observaciones"
@@ -768,6 +760,24 @@ export default function CreditRequestForm() {
               rows={3}
               value={values.observaciones}
               onChange={(event) => update('observaciones', event.target.value)}
+            />
+          </Field>
+        </FormGrid>
+      </SectionCard>
+
+      <SectionCard
+        title="6. Observación y Comité de Crédito"
+        description="Observación del Comité de Crédito y datos de los integrantes del Comité."
+        icon={<Users size={16} />}
+      >
+        <FormGrid>
+          <Field label="Observación" htmlFor="comite_observacion" className="sm:col-span-2">
+            <Textarea
+              id="comite_observacion"
+              name="comite_observacion"
+              rows={3}
+              value={values.comite_observacion}
+              onChange={(event) => update('comite_observacion', event.target.value)}
             />
           </Field>
         </FormGrid>
