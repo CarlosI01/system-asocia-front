@@ -155,6 +155,12 @@
   font-weight: 600;
   color: var(--muted);
 }
+.kpi-card .kpi-sub {
+  color: rgba(255, 255, 255, 0.8);
+}
+.kpi-card.kpi-gold .kpi-sub {
+  color: rgba(17, 24, 39, 0.7);
+}
 
 .kpi-foot {
   display: flex;
