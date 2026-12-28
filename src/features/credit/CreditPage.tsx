@@ -35,6 +35,12 @@ import {
   Pagination,
   Select,
   StatCard,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Tabs,
   Textarea,
   type Column,
@@ -1047,66 +1053,170 @@ function LoanTable({
             ? 'Aplicable según la política vigente (no registrada en el cronograma)'
             : 'No aplica',
         total: money(item.plannedPayment),
-        status: statusLabel(item.status),
+        status: installmentStatusLabel(item.status),
       }),
     })
   }
 
   return (
-    <div className="max-h-64 overflow-auto rounded-xl border border-[var(--border)]">
-      <table className="w-full min-w-[900px] border-collapse text-left text-[12px] tabular-nums">
-        <thead className="sticky top-0 z-10 bg-[#f8faf9] text-[10px] uppercase tracking-[0.07em] text-[var(--muted-foreground)] shadow-[inset_0_-1px_0_var(--border)]">
-          <tr><th className="px-3 py-2.5 font-semibold">#</th><th className="px-3 py-2.5 font-semibold">Vence</th><th className="px-3 py-2.5 text-right font-semibold">Capital de la cuota</th><th className="px-3 py-2.5 text-right font-semibold">Interés de la cuota</th><th className="px-3 py-2.5 text-right font-semibold">Total a pagar este mes</th><th className="px-3 py-2.5 text-right font-semibold">Saldo de capital que le falta</th><th className="px-3 py-2.5 font-semibold">Estado</th><th className="px-3 py-2.5 text-right font-semibold">Acciones</th></tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id} className="border-t border-[var(--border)] transition-colors hover:bg-[#f7faf8]">
-              <td className="px-3 py-2.5">{item.installmentNo}</td>
-              <td className="px-3 py-2.5">{dateOnly(item.dueOn)}</td>
-              <td className="px-3 py-2.5 text-right">{money(item.plannedPrincipal)}</td>
-              <td className="px-3 py-2.5 text-right">{money(item.plannedInterest)}</td>
-              <td className="px-3 py-2.5 text-right font-medium">{money(item.plannedPayment)}</td>
-              <td className="px-3 py-2.5 text-right font-semibold text-[var(--green-dark)]">{money(item.closingPrincipal)}</td>
-              <td className="px-3 py-2.5">
-                <div className="flex flex-col gap-1">
-                  <Badge tone={item.status === 'paid' ? 'green' : item.status === 'overdue' ? 'red' : 'amber'}>{installmentStatusLabel(item.status)}</Badge>
-                  {item.extensionRequest ? (
-                    <span className="text-[10px] text-[var(--muted-foreground)]">
-                      Prórroga: {statusLabel(item.extensionRequest.status)}
-                    </span>
-                  ) : null}
-                </div>
-              </td>
-              <td className="px-3 py-2.5 text-right">
-                {item.status !== 'paid' ? (
-                  <div className="flex flex-wrap justify-end gap-1">
-                    {canRequestExtension && item.status !== 'waived' ? (
+    <div className="max-h-64 overflow-y-auto overflow-x-hidden rounded-xl border border-[var(--border)]">
+      <div className="hidden md:block">
+        <Table className="table-fixed">
+          <TableHeader className="sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--border)]">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-[7%] px-2">#</TableHead>
+              <TableHead className="w-[17%] px-2">Fecha</TableHead>
+              <TableHead className="w-[14%] px-2 text-right">Capital</TableHead>
+              <TableHead className="w-[13%] px-2 text-right">Interés</TableHead>
+              <TableHead className="w-[14%] px-2 text-right">Cuota</TableHead>
+              <TableHead className="w-[15%] px-2 text-right">Saldo</TableHead>
+              <TableHead className="w-[12%] px-2">Estado</TableHead>
+              <TableHead className="w-[8%] px-2 text-right" aria-label="Acciones" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell className="px-2 py-2 font-semibold text-slate-950">
+                  {item.installmentNo}
+                </TableCell>
+                <TableCell className="px-2 py-2 text-[11.5px] text-slate-800">
+                  {dateOnly(item.dueOn)}
+                </TableCell>
+                <TableCell className="px-2 py-2 text-right tabular-nums text-slate-950">
+                  {money(item.plannedPrincipal)}
+                </TableCell>
+                <TableCell className="px-2 py-2 text-right tabular-nums text-slate-950">
+                  {money(item.plannedInterest)}
+                </TableCell>
+                <TableCell className="px-2 py-2 text-right font-semibold tabular-nums text-slate-950">
+                  {money(item.plannedPayment)}
+                </TableCell>
+                <TableCell className="px-2 py-2 text-right font-semibold tabular-nums text-[var(--green-dark)]">
+                  {money(item.closingPrincipal)}
+                </TableCell>
+                <TableCell className="px-2 py-2">
+                  <div className="flex flex-col items-start gap-1">
+                    <Badge
+                      tone={
+                        item.status === 'paid'
+                          ? 'green'
+                          : item.status === 'overdue'
+                            ? 'red'
+                            : 'amber'
+                      }
+                    >
+                      {installmentStatusLabel(item.status)}
+                    </Badge>
+                    {item.extensionRequest ? (
+                      <span className="text-[10px] leading-tight text-slate-600">
+                        Prórroga: {statusLabel(item.extensionRequest.status)}
+                      </span>
+                    ) : null}
+                  </div>
+                </TableCell>
+                <TableCell className="px-2 py-2 text-right">
+                  {item.status !== 'paid' ? (
+                    <div className="flex items-center justify-end gap-1">
+                      {canRequestExtension && item.status !== 'waived' ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 w-7 px-0"
+                          icon={<Paperclip size={13} />}
+                          title="Registrar solicitud de justificación de no pago o prórroga"
+                          aria-label="Registrar solicitud de prórroga"
+                          onClick={() => onRequestExtension(item)}
+                        />
+                      ) : null}
                       <Button
                         size="sm"
-                        variant="secondary"
-                        icon={<Paperclip size={13} />}
-                        title="Registrar solicitud de justificación de no pago o prórroga"
-                        onClick={() => onRequestExtension(item)}
-                      >
-                        Prórroga
-                      </Button>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={<MessageCircle size={13} />}
-                      title="Recordar cuota por WhatsApp"
-                      onClick={() => remindInstallment(item)}
-                    >
-                      Recordar cuota
-                    </Button>
-                  </div>
+                        variant="ghost"
+                        className="h-7 w-7 px-0"
+                        icon={<MessageCircle size={13} />}
+                        title="Recordar cuota por WhatsApp"
+                        aria-label="Recordar cuota por WhatsApp"
+                        onClick={() => remindInstallment(item)}
+                      />
+                    </div>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="space-y-2 p-3 md:hidden">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="rounded-lg border border-[var(--border)] bg-white p-3 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold text-slate-950">
+                Cuota {item.installmentNo} · {dateOnly(item.dueOn)}
+              </p>
+              <Badge
+                tone={
+                  item.status === 'paid'
+                    ? 'green'
+                    : item.status === 'overdue'
+                      ? 'red'
+                      : 'amber'
+                }
+              >
+                {installmentStatusLabel(item.status)}
+              </Badge>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+              <span className="text-slate-600">Capital</span>
+              <span className="text-right font-medium text-slate-950">
+                {money(item.plannedPrincipal)}
+              </span>
+              <span className="text-slate-600">Interés</span>
+              <span className="text-right font-medium text-slate-950">
+                {money(item.plannedInterest)}
+              </span>
+              <span className="text-slate-600">Cuota</span>
+              <span className="text-right font-semibold text-slate-950">
+                {money(item.plannedPayment)}
+              </span>
+              <span className="text-slate-600">Saldo</span>
+              <span className="text-right font-semibold text-[var(--green-dark)]">
+                {money(item.closingPrincipal)}
+              </span>
+            </div>
+            {item.extensionRequest ? (
+              <p className="mt-2 text-[10.5px] text-slate-600">
+                Prórroga: {statusLabel(item.extensionRequest.status)}
+              </p>
+            ) : null}
+            {item.status !== 'paid' ? (
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
+                {canRequestExtension && item.status !== 'waived' ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Paperclip size={13} />}
+                    onClick={() => onRequestExtension(item)}
+                  >
+                    Prórroga
+                  </Button>
                 ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<MessageCircle size={13} />}
+                  onClick={() => remindInstallment(item)}
+                >
+                  Recordar cuota
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

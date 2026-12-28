@@ -35,6 +35,12 @@ import {
   Pagination,
   Select,
   StatCard,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Tabs,
   Textarea,
   type Column,
@@ -67,7 +73,6 @@ import type {
   CreditPolicy,
   CreditWindowMember,
   LoanDetail,
-  LoanInstallment,
   NominaCuota,
 } from '@/features/credit/api'
 import { dateOnly, dateTime, money, number, percent, statusLabel, statusTone, todayIso } from '@/lib/format'
@@ -971,108 +976,10 @@ function NominaTab() {
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState<'por_cobrar' | 'overdue' | 'paid' | 'all'>('por_cobrar')
   const [loanModalId, setLoanModalId] = useState<string | null>(null)
+  const [detailRow, setDetailRow] = useState<NominaCuota | null>(null)
   const query = useNominaCuotas({ page, limit: 25, status })
   const rows = query.data?.data ?? []
   const meta = query.data?.meta
-
-  const columns: Array<Column<NominaCuota>> = [
-    {
-      key: 'member',
-      header: 'Socio',
-      cell: (row) => (
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-slate-950">{row.member.name}</p>
-          <p className="text-[11px] text-slate-600">
-            {row.member.memberCode} · {row.loanNumber}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'modality',
-      header: 'Modalidad',
-      cell: (row) => (
-        <Badge tone="violet">{modalityLabel(row.modalidadPago)}</Badge>
-      ),
-    },
-    {
-      key: 'installment',
-      header: 'Cuota # / Plazo',
-      cell: (row) => (
-        <div>
-          <p className="font-semibold text-slate-950">
-            {row.installmentNo} / {row.termMonths}
-          </p>
-          <p className="text-[11px] text-slate-600">Vence {dateOnly(row.dueOn)}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'principal',
-      header: 'Capital de la cuota',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      cell: (row) => (
-        <span className="tabular-nums text-slate-950">{money(row.plannedPrincipal)}</span>
-      ),
-    },
-    {
-      key: 'interest',
-      header: 'Interés de la cuota',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      cell: (row) => (
-        <span className="tabular-nums text-slate-950">{money(row.plannedInterest)}</span>
-      ),
-    },
-    {
-      key: 'payment',
-      header: 'Total a pagar este mes',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      cell: (row) => (
-        <div>
-          <p className="font-bold tabular-nums text-slate-950">{money(row.plannedPayment)}</p>
-          {Number(row.paidPayment) > 0 && row.status !== 'paid' ? (
-            <p className="text-[11px] text-slate-600">
-              Pendiente: {money(row.pendingPayment)}
-            </p>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      key: 'closing',
-      header: 'Saldo de capital que le falta',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      cell: (row) => (
-        <span className="font-semibold tabular-nums text-[var(--green-dark)]">
-          {money(row.closingPrincipal)}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Estado',
-      cell: (row) => (
-        <Badge tone={installmentStatusTone(row.status)}>
-          {installmentStatusLabel(row.status)}
-        </Badge>
-      ),
-    },
-    {
-      key: 'action',
-      header: '',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      cell: (row) => (
-        <Button size="sm" variant="secondary" onClick={() => setLoanModalId(row.loanId)}>
-          Ver crédito
-        </Button>
-      ),
-    },
-  ]
 
   return (
     <div className="space-y-4">
@@ -1103,7 +1010,7 @@ function NominaTab() {
       <Card>
         <CardHeader
           title="Nómina de cuotas por cobrar"
-          description="Capital, interés, total a pagar y saldo de capital restante por cada cuota del crédito."
+          description="Resumen compacto por cuota. Abre “Ver detalle” para consultar fechas exactas, pagos e historial del crédito."
           icon={<Receipt size={16} />}
           actions={<Badge tone="gray">{meta ? `${number(meta.total)} cuotas` : '…'}</Badge>}
         />
@@ -1123,25 +1030,260 @@ function NominaTab() {
             <option value="all">Todas las cuotas</option>
           </Select>
           <span className="text-[11.5px] text-slate-600">
-            El saldo de capital restante corresponde al capital que queda pendiente después de esa cuota.
+            El saldo restante es el capital pendiente después de esa cuota.
           </span>
         </div>
+
         {query.isError ? (
           <ErrorState message={getErrorMessage(query.error)} onRetry={() => query.refetch()} />
+        ) : query.isPending ? (
+          <LoadingState label="Cargando nómina de cuotas…" />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title="Sin cuotas en la nómina"
+            description="Cuando existan créditos desembolsados, aquí verás sus cuotas por cobrar y saldos pendientes."
+          />
         ) : (
           <>
-            <DataTable
-              columns={columns}
-              rows={rows}
-              rowKey={(row) => row.id}
-              loading={query.isPending}
-              emptyTitle="Sin cuotas en la nómina"
-              emptyDescription="Cuando existan créditos desembolsados, aquí verás sus cuotas por cobrar y saldos pendientes."
-            />
+            <div className="hidden p-4 md:block">
+              <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+                <Table className="table-fixed">
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="w-[26%]">Socio</TableHead>
+                      <TableHead className="w-[9%]">Cuota</TableHead>
+                      <TableHead className="w-[25%] text-right">Total a pagar</TableHead>
+                      <TableHead className="w-[16%] whitespace-normal text-right">Saldo restante</TableHead>
+                      <TableHead className="w-[12%]">Estado</TableHead>
+                      <TableHead className="w-[12%] text-right">Acción</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="py-3">
+                          <p className="break-words font-semibold leading-snug text-slate-950">
+                            {row.member.name}
+                          </p>
+                          <p className="mt-0.5 break-words text-[11px] leading-snug text-slate-600">
+                            {row.member.memberCode} · {modalityLabel(row.modalidadPago)}
+                          </p>
+                        </TableCell>
+                        <TableCell className="py-3 font-semibold text-slate-950">
+                          {row.installmentNo}/{row.termMonths}
+                        </TableCell>
+                        <TableCell className="py-3 text-right">
+                          <p className="font-bold tabular-nums text-slate-950">
+                            {money(row.plannedPayment)}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+                            Cap. {money(row.plannedPrincipal)} · Int. {money(row.plannedInterest)}
+                          </p>
+                          {Number(row.paidPayment) > 0 && row.status !== 'paid' ? (
+                            <p className="mt-0.5 text-[11px] font-medium text-amber-700">
+                              Pendiente: {money(row.pendingPayment)}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="py-3 text-right font-semibold text-[var(--green-dark)]">
+                          {money(row.closingPrincipal)}
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <Badge tone={installmentStatusTone(row.status)}>
+                            {installmentStatusLabel(row.status)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="px-2"
+                            onClick={() => setDetailRow(row)}
+                          >
+                            Detalle
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+
+            <div className="space-y-3 p-4 md:hidden">
+              {rows.map((row) => (
+                <Card key={row.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-slate-950">
+                        {row.member.name}
+                      </p>
+                      <p className="mt-0.5 break-words text-[11px] text-slate-600">
+                        {row.member.memberCode} · {modalityLabel(row.modalidadPago)}
+                      </p>
+                    </div>
+                    <Badge tone={installmentStatusTone(row.status)}>
+                      {installmentStatusLabel(row.status)}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <p className="text-[10.5px] uppercase tracking-wide text-slate-600">Cuota</p>
+                      <p className="mt-0.5 font-semibold text-slate-950">
+                        {row.installmentNo}/{row.termMonths}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10.5px] uppercase tracking-wide text-slate-600">
+                        Total a pagar
+                      </p>
+                      <p className="mt-0.5 font-bold tabular-nums text-slate-950">
+                        {money(row.plannedPayment)}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-slate-600">
+                        Cap. {money(row.plannedPrincipal)} · Int. {money(row.plannedInterest)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10.5px] uppercase tracking-wide text-slate-600">
+                        Saldo restante
+                      </p>
+                      <p className="mt-0.5 font-semibold text-[var(--green-dark)]">
+                        {money(row.closingPrincipal)}
+                      </p>
+                    </div>
+                    <div className="flex items-end justify-end">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setDetailRow(row)}
+                      >
+                        Detalle
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
             <Pagination meta={meta} onChange={setPage} />
           </>
         )}
       </Card>
+
+      {detailRow ? (
+        <Modal
+          open
+          onClose={() => setDetailRow(null)}
+          title={`Cuota ${detailRow.installmentNo}/${detailRow.termMonths} · ${detailRow.member.name}`}
+          description={`${detailRow.member.memberCode} · ${detailRow.loanNumber} · ${modalityLabel(detailRow.modalidadPago)}`}
+          size="lg"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDetailRow(null)}>
+                Cerrar
+              </Button>
+              <Button
+                onClick={() => {
+                  const id = detailRow.loanId
+                  setDetailRow(null)
+                  setLoanModalId(id)
+                }}
+              >
+                Ver cronograma del crédito
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Badge tone={installmentStatusTone(detailRow.status)}>
+                {installmentStatusLabel(detailRow.status)}
+              </Badge>
+              <span className="text-xs font-medium text-slate-700">
+                Vencimiento: {dateOnly(detailRow.dueOn)}
+                {typeof detailRow.daysUntilDue === 'number'
+                  ? detailRow.daysUntilDue < 0
+                    ? ` · ${Math.abs(detailRow.daysUntilDue)} día(s) vencida`
+                    : ` · faltan ${detailRow.daysUntilDue} día(s)`
+                  : ''}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Socio</p>
+                <p className="mt-1 font-semibold text-slate-950">{detailRow.member.name}</p>
+                <p className="text-[10.5px] text-slate-600">{detailRow.member.memberCode}</p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Crédito</p>
+                <p className="mt-1 font-semibold text-slate-950">{detailRow.loanNumber}</p>
+                <p className="text-[10.5px] text-slate-600">{modalityLabel(detailRow.modalidadPago)}</p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Cuota / Plazo</p>
+                <p className="mt-1 font-semibold text-slate-950">
+                  {detailRow.installmentNo} de {detailRow.termMonths}
+                </p>
+                <p className="text-[10.5px] text-slate-600">{dateOnly(detailRow.dueOn)}</p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Capital de la cuota</p>
+                <p className="mt-1 font-semibold tabular-nums text-slate-950">
+                  {money(detailRow.plannedPrincipal)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Interés de la cuota</p>
+                <p className="mt-1 font-semibold tabular-nums text-slate-950">
+                  {money(detailRow.plannedInterest)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#eeddbe] bg-[#fbf3e5] p-3">
+                <p className="text-[10.5px] text-[#8f6a2e]">Total a pagar este mes</p>
+                <p className="mt-1 font-bold tabular-nums text-[#94651f]">
+                  {money(detailRow.plannedPayment)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Capital pagado</p>
+                <p className="mt-1 font-semibold tabular-nums text-slate-950">
+                  {money(detailRow.paidPrincipal)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Interés pagado</p>
+                <p className="mt-1 font-semibold tabular-nums text-slate-950">
+                  {money(detailRow.paidInterest)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#cfe6da] bg-[#f2f9f5] p-3">
+                <p className="text-[10.5px] text-[#3f6b58]">Saldo de capital restante</p>
+                <p className="mt-1 font-semibold tabular-nums text-[#1b6b4a]">
+                  {money(detailRow.closingPrincipal)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Pagado en esta cuota</p>
+                <p className="mt-1 font-semibold tabular-nums text-slate-950">
+                  {money(detailRow.paidPayment)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Pendiente en esta cuota</p>
+                <p className="mt-1 font-semibold tabular-nums text-amber-700">
+                  {money(detailRow.pendingPayment)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Capital pendiente del crédito</p>
+                <p className="mt-1 font-semibold tabular-nums text-slate-950">
+                  {money(detailRow.loanPrincipalOutstanding)}
+                </p>
+              </div>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
 
       {loanModalId ? (
         <LoanScheduleModal loanId={loanModalId} onClose={() => setLoanModalId(null)} />
@@ -2128,74 +2270,7 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
   const schedule = useLoanSchedule(loanId)
 
   const termMonths = loan.data?.termMonths ?? schedule.data?.data.length ?? 0
-  const columns: Array<Column<LoanInstallment>> = [
-    {
-      key: 'no',
-      header: 'Cuota # / Plazo',
-      cell: (row) => (
-        <div>
-          <p className="font-semibold">
-            {row.installmentNo} / {termMonths}
-          </p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">
-            Vence {dateOnly(row.dueOn)}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'principal',
-      header: 'Capital de la cuota',
-      cell: (row) => <span className="tabular-nums">{money(row.plannedPrincipal)}</span>,
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'interest',
-      header: 'Interés de la cuota',
-      cell: (row) => <span className="tabular-nums">{money(row.plannedInterest)}</span>,
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'payment',
-      header: 'Total a pagar este mes',
-      cell: (row) => (
-        <span className="font-semibold tabular-nums">{money(row.plannedPayment)}</span>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'closing',
-      header: 'Saldo de capital que le falta',
-      cell: (row) => (
-        <span className="font-semibold tabular-nums text-[var(--green-dark)]">
-          {money(row.closingPrincipal)}
-        </span>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'paid',
-      header: 'Pagado',
-      cell: (row) => (
-        <span className="tabular-nums">{money(row.paidPayment)}</span>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'status',
-      header: 'Estado',
-      cell: (row) => (
-        <Badge tone={installmentStatusTone(row.status)}>
-          {installmentStatusLabel(row.status)}
-        </Badge>
-      ),
-    },
-  ]
+  const scheduleRows = schedule.data?.data ?? []
 
   return (
     <Modal
@@ -2283,17 +2358,113 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
           ) : null}
 
           <div className="rounded-xl border border-[var(--border)] bg-white">
-            <p className="px-4 pt-3 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-              Cronograma de pagos
-            </p>
-            <DataTable
-              columns={columns}
-              rows={schedule.data?.data ?? []}
-              rowKey={(row) => row.id}
-              loading={schedule.isPending}
-              emptyTitle="Sin cuotas registradas"
-              emptyDescription="El cronograma se genera al registrar el desembolso."
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                Cronograma de pagos
+              </p>
+              <span className="text-[11px] text-slate-600">
+                Socio: {loan.data.member.name} · Modalidad: {modalityLabel(loan.data.modalidadPago)}
+              </span>
+            </div>
+
+            {schedule.isPending ? (
+              <LoadingState label="Cargando cronograma…" />
+            ) : schedule.isError ? (
+              <ErrorState
+                message={getErrorMessage(schedule.error)}
+                onRetry={() => schedule.refetch()}
+              />
+            ) : scheduleRows.length === 0 ? (
+              <EmptyState
+                title="Sin cuotas registradas"
+                description="El cronograma se genera al registrar el desembolso."
+              />
+            ) : (
+              <>
+                <div className="hidden p-4 md:block">
+                  <div className="overflow-hidden rounded-lg border border-[var(--border)]">
+                    <Table className="table-fixed">
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead className="w-[8%]">#</TableHead>
+                          <TableHead className="w-[17%]">Fecha</TableHead>
+                          <TableHead className="w-[14%] text-right">Capital</TableHead>
+                          <TableHead className="w-[13%] text-right">Interés</TableHead>
+                          <TableHead className="w-[14%] text-right">Cuota</TableHead>
+                          <TableHead className="w-[16%] text-right">Saldo</TableHead>
+                          <TableHead className="w-[18%]">Estado</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {scheduleRows.map((row) => (
+                          <TableRow key={row.id}>
+                            <TableCell className="font-semibold text-slate-950">
+                              {row.installmentNo}/{termMonths}
+                            </TableCell>
+                            <TableCell className="text-[11.5px] text-slate-800">
+                              {dateOnly(row.dueOn)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums text-slate-950">
+                              {money(row.plannedPrincipal)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums text-slate-950">
+                              {money(row.plannedInterest)}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums text-slate-950">
+                              {money(row.plannedPayment)}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums text-[var(--green-dark)]">
+                              {money(row.closingPrincipal)}
+                            </TableCell>
+                            <TableCell>
+                              <Badge tone={installmentStatusTone(row.status)}>
+                                {installmentStatusLabel(row.status)}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+
+                <div className="space-y-2 p-4 md:hidden">
+                  {scheduleRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className="rounded-lg border border-[var(--border)] bg-white p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-slate-950">
+                          Cuota {row.installmentNo}/{termMonths} · {dateOnly(row.dueOn)}
+                        </p>
+                        <Badge tone={installmentStatusTone(row.status)}>
+                          {installmentStatusLabel(row.status)}
+                        </Badge>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+                        <span className="text-slate-600">Capital</span>
+                        <span className="text-right font-medium text-slate-950">
+                          {money(row.plannedPrincipal)}
+                        </span>
+                        <span className="text-slate-600">Interés</span>
+                        <span className="text-right font-medium text-slate-950">
+                          {money(row.plannedInterest)}
+                        </span>
+                        <span className="text-slate-600">Cuota</span>
+                        <span className="text-right font-semibold text-slate-950">
+                          {money(row.plannedPayment)}
+                        </span>
+                        <span className="text-slate-600">Saldo</span>
+                        <span className="text-right font-semibold text-[var(--green-dark)]">
+                          {money(row.closingPrincipal)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           <p className="text-[11px] text-[var(--muted-foreground)]">

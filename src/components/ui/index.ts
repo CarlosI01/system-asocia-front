@@ -18,3 +18,13 @@ export { Separator } from '@/components/ui/Separator'
 export { Skeleton } from '@/components/ui/Skeleton'
 export { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/States'
 export { Tabs } from '@/components/ui/Tabs'
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableCaption,
+} from '@/components/ui/Table'

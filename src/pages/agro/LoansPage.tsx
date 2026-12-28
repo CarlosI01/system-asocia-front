@@ -30,6 +30,15 @@ import {
   TextAreaField,
   TextField,
 } from '@/components/agro/Ui'
+import { Badge as UiBadge } from '@/components/ui/Badge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 import { useFinanceUi } from '@/context/FinanceUi'
 import { useMember } from '@/context/MemberContext'
 import { formatDate, formatDateLong, money, parseAmount, round2, toDateInput } from '@/lib/agroFormat'
@@ -702,53 +711,125 @@ export default function LoansPage() {
             />
           ) : (
             <>
-              <div className="table-scroll">
-                <table className="data-table schedule-table">
-                  <thead>
-                    <tr>
-                      <th>Cuota # / Plazo</th>
-                      <th>Vencimiento</th>
-                      <th className="align-right">Capital de la cuota</th>
-                      <th className="align-right">Interés de la cuota</th>
-                      <th className="align-right">Total a pagar este mes</th>
-                      <th className="align-right">Saldo de capital que le falta</th>
-                      <th>Estado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleSchedule.map((row) => (
-                      <tr
-                        key={row.id}
-                        className={cn(
-                          row.status === 'overdue' && 'row-overdue',
-                          row.status !== 'paid' && row.status !== 'overdue' && row.installmentNo === nextRow?.installmentNo && 'row-highlight',
-                        )}
-                      >
-                        <td>
-                          <span className="installment-no">{String(row.installmentNo).padStart(2, '0')} / {term}</span>
-                        </td>
-                        <td className="cell-date">{formatDate(row.dueOn)}</td>
-                        <td className="align-right cell-num">{money(Number(row.plannedPrincipal))}</td>
-                        <td className="align-right cell-num">{money(Number(row.plannedInterest))}</td>
-                        <td className="align-right cell-num cell-strong">{money(Number(row.plannedPayment))}</td>
-                        <td className="align-right cell-num is-green">{money(Number(row.closingPrincipal))}</td>
-                        <td>
-                          {row.status === 'paid' ? (
-                            <span className="status-pill status-done">
-                              <CheckCircle2 size={12} /> Pagada
-                            </span>
-                          ) : row.status === 'overdue' ? (
-                            <span className="status-pill status-overdue">Vencida</span>
-                          ) : row.status === 'partial' ? (
-                            <span className="status-pill status-pending">Parcial</span>
-                          ) : (
-                            <span className="status-pill status-pending">Pendiente</span>
+              <div className="px-4 pt-3 sm:px-5">
+                <div className="hidden overflow-hidden rounded-xl border border-[var(--border)] md:block">
+                  <Table className="table-fixed">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-[9%]">#</TableHead>
+                        <TableHead className="w-[17%]">Fecha</TableHead>
+                        <TableHead className="w-[14%] text-right">Capital</TableHead>
+                        <TableHead className="w-[13%] text-right">Interés</TableHead>
+                        <TableHead className="w-[14%] text-right">Cuota</TableHead>
+                        <TableHead className="w-[15%] text-right">Saldo</TableHead>
+                        <TableHead className="w-[18%]">Estado</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {visibleSchedule.map((row) => (
+                        <TableRow
+                          key={row.id}
+                          className={cn(
+                            row.status === 'overdue' && 'row-overdue',
+                            row.status !== 'paid' && row.status !== 'overdue' && row.installmentNo === nextRow?.installmentNo && 'row-highlight',
                           )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        >
+                          <TableCell className="font-semibold text-slate-950">
+                            {String(row.installmentNo).padStart(2, '0')}/{term}
+                          </TableCell>
+                          <TableCell className="text-[11.5px] text-slate-800">
+                            {formatDate(row.dueOn)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-slate-950">
+                            {money(Number(row.plannedPrincipal))}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-slate-950">
+                            {money(Number(row.plannedInterest))}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums text-slate-950">
+                            {money(Number(row.plannedPayment))}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums text-[var(--green-dark)]">
+                            {money(Number(row.closingPrincipal))}
+                          </TableCell>
+                          <TableCell>
+                            <UiBadge
+                              tone={
+                                row.status === 'paid'
+                                  ? 'green'
+                                  : row.status === 'overdue'
+                                    ? 'red'
+                                    : 'amber'
+                              }
+                            >
+                              {row.status === 'paid'
+                                ? 'Pagada'
+                                : row.status === 'overdue'
+                                  ? 'Vencida'
+                                  : row.status === 'partial'
+                                    ? 'Parcial'
+                                    : 'Pendiente'}
+                            </UiBadge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <div className="space-y-2 md:hidden">
+                  {visibleSchedule.map((row) => (
+                    <div
+                      key={row.id}
+                      className={cn(
+                        'rounded-xl border border-[var(--border)] bg-white p-3 text-xs',
+                        row.status === 'overdue' && 'border-[#f0d2d1] bg-[#fbeceb]',
+                        row.status !== 'paid' && row.status !== 'overdue' && row.installmentNo === nextRow?.installmentNo && 'border-[#f0e1a0] bg-[#fffdf4]',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-slate-950">
+                          Cuota {String(row.installmentNo).padStart(2, '0')}/{term} · {formatDate(row.dueOn)}
+                        </p>
+                        <UiBadge
+                          tone={
+                            row.status === 'paid'
+                              ? 'green'
+                              : row.status === 'overdue'
+                                ? 'red'
+                                : 'amber'
+                          }
+                        >
+                          {row.status === 'paid'
+                            ? 'Pagada'
+                            : row.status === 'overdue'
+                              ? 'Vencida'
+                              : row.status === 'partial'
+                                ? 'Parcial'
+                                : 'Pendiente'}
+                        </UiBadge>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+                        <span className="text-slate-600">Capital</span>
+                        <span className="text-right font-medium text-slate-950">
+                          {money(Number(row.plannedPrincipal))}
+                        </span>
+                        <span className="text-slate-600">Interés</span>
+                        <span className="text-right font-medium text-slate-950">
+                          {money(Number(row.plannedInterest))}
+                        </span>
+                        <span className="text-slate-600">Cuota</span>
+                        <span className="text-right font-semibold text-slate-950">
+                          {money(Number(row.plannedPayment))}
+                        </span>
+                        <span className="text-slate-600">Saldo</span>
+                        <span className="text-right font-semibold text-[var(--green-dark)]">
+                          {money(Number(row.closingPrincipal))}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="table-footer schedule-foot">
                 <span>
