@@ -13,7 +13,6 @@ import {
   ArrowDownToLine,
   ArrowRight,
   ArrowUpFromLine,
-  ArrowUpRight,
   Calculator,
   CheckCircle2,
   ChevronRight,
@@ -229,9 +228,6 @@ export default function DashboardPage() {
                 ? `${numberFormat(savingsHistory.data.summary.movementsCount)} movimientos registrados`
                 : 'Historial de ahorros del socio'}
             </span>
-            <Link to="/cuentas" className="kpi-link" aria-label="Ver mis cuentas">
-              <ArrowUpRight size={16} />
-            </Link>
           </div>
         </article>
 
@@ -355,15 +351,7 @@ export default function DashboardPage() {
         </Card>
 
         <Card className="chart-card chart-accounts">
-          <CardHeader
-            kicker="Distribución"
-            title="Resumen de cuentas"
-            action={
-              <Link to="/cuentas" className="round-link" aria-label="Ir a mis cuentas">
-                <ArrowUpRight size={17} />
-              </Link>
-            }
-          />
+          <CardHeader kicker="Distribución" title="Resumen de cuentas" />
           <div className="account-bars">
             {accounts.map((account, index) => {
               const share = displayTotal > 0 ? (account.balance / displayTotal) * 100 : 0

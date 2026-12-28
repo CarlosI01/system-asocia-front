@@ -20,7 +20,6 @@ import {
   ShieldCheck,
   TrendingUp,
   Users,
-  Wallet,
   X,
 } from 'lucide-react'
 import { ModuleErrorBoundary } from '@/app/ModuleErrorBoundary'
@@ -154,7 +153,6 @@ function ShellLayout() {
     if (canViewMembers) items.push({ to: '/members', label: 'Socios', icon: Users })
     if (canViewCreditAdmin) items.push({ to: '/creditos', label: 'Créditos', icon: HandCoins })
     items.push(
-      { to: '/cuentas', label: 'Mis Cuentas', icon: Wallet },
       { to: '/depositos', label: 'Depósitos / Ahorros', icon: PiggyBank },
       { to: '/prestamos', label: 'Préstamos / Crédito', icon: Landmark },
     )
