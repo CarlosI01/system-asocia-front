@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Area,
@@ -15,7 +15,6 @@ import {
   ArrowUpFromLine,
   CheckCircle2,
   ChevronRight,
-  FileText,
   HandCoins,
   PiggyBank,
   ReceiptText,
@@ -91,6 +90,87 @@ function movementTone(type: MovementType): 'green' | 'amber' | 'violet' {
 function MetricValue({ loading, value }: { loading: boolean; value: string }) {
   if (loading) return <Skeleton className="h-9 w-32" />
   return <>{value}</>
+}
+
+type MetricTone = 'green' | 'orange' | 'gold'
+
+const metricTones: Record<
+  MetricTone,
+  { border: string; icon: string }
+> = {
+  green: {
+    border: 'border-t-[var(--green)]',
+    icon: 'bg-[#eef4e4] text-[var(--green-dark)]',
+  },
+  orange: {
+    border: 'border-t-[var(--orange)]',
+    icon: 'bg-[#fdf1e8] text-[var(--orange-dark)]',
+  },
+  gold: {
+    border: 'border-t-[#d9ab08]',
+    icon: 'bg-[#fef7dc] text-[#8a6a05]',
+  },
+}
+
+function MetricCard({
+  label,
+  value,
+  description,
+  icon,
+  tone,
+  loading,
+  footer,
+}: {
+  label: string
+  value: string
+  description: string
+  icon: ReactNode
+  tone: MetricTone
+  loading: boolean
+  footer: ReactNode
+}) {
+  const palette = metricTones[tone]
+  return (
+    <Card
+      className={cn(
+        'flex h-full min-h-[232px] flex-col overflow-hidden border-slate-200 border-t-4 bg-white text-slate-950 shadow-[0_1px_2px_rgba(16,24,40,0.04)]',
+        palette.border,
+      )}
+    >
+      <CardHeader className="flex-row items-start justify-between gap-4 space-y-0 p-6 pb-0">
+        <div className="min-w-0 space-y-2">
+          <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-700">
+            {label}
+          </CardDescription>
+          <CardTitle className="break-words text-[clamp(26px,2.3vw,36px)] font-extrabold leading-tight tracking-[-0.035em] text-slate-950 tabular-nums">
+            <MetricValue loading={loading} value={value} />
+          </CardTitle>
+        </div>
+        <span
+          className={cn(
+            'grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200',
+            palette.icon,
+          )}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-4 p-6 pt-4">
+        {loading ? (
+          <>
+            <Skeleton className="h-4 w-52" />
+            <Skeleton className="h-6 w-36 rounded-full" />
+          </>
+        ) : (
+          <>
+            <p className="text-xs font-medium leading-relaxed text-slate-600">{description}</p>
+            <div className="mt-auto flex flex-wrap items-center gap-2">{footer}</div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 export default function DashboardPage() {
@@ -217,16 +297,6 @@ export default function DashboardPage() {
         eyebrow={greetingLabel}
         title={`Hola, ${firstName}`}
         description={subtitle}
-        actions={
-          <Button
-            variant="secondary"
-            size="md"
-            icon={<FileText size={16} />}
-            onClick={() => navigate('/reportes')}
-          >
-            Ver reportes
-          </Button>
-        }
       />
 
       {accountingUnavailable ? (
@@ -242,122 +312,59 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       ) : (
-        <section className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Indicadores principales">
-          <Card className="flex min-h-[230px] flex-col border-t-4 border-t-[var(--green)] bg-card text-card-foreground">
-            <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-              <div className="min-w-0 space-y-1.5">
-                <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-700">
-                  Total de Ahorro
-                </CardDescription>
-                <CardTitle className="break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-950 tabular-nums">
-                  <MetricValue loading={accountingLoading} value={savingsTotalValue} />
-                </CardTitle>
-              </div>
-              <span
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-slate-100 text-[var(--green-dark)]"
-                aria-hidden="true"
-              >
-                <PiggyBank size={21} />
-              </span>
-            </CardHeader>
-            <CardContent className="flex flex-1 flex-col gap-4">
-              {accountingLoading ? (
-                <>
-                  <Skeleton className="h-4 w-52" />
-                  <Skeleton className="h-6 w-32 rounded-full" />
-                </>
-              ) : (
-                <>
-                  <p className="text-xs font-medium leading-relaxed text-slate-700">
-                    Ahorro neto reembolsable e intocable de los socios.
-                  </p>
-                  <div className="mt-auto flex flex-wrap items-center gap-2">
-                    <Badge tone="green" className="gap-1.5">
-                      <CheckCircle2 size={12} />{' '}
-                      {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
-                    </Badge>
-                    <span className="text-[11px] font-semibold text-slate-700">
-                      movimientos de ahorro mensual
-                    </span>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+        <section
+          className="grid grid-cols-1 gap-5 md:grid-cols-3"
+          aria-label="Indicadores principales"
+        >
+          <MetricCard
+            label="Total de Ahorro"
+            value={savingsTotalValue}
+            description="Ahorro neto reembolsable e intocable de los socios."
+            icon={<PiggyBank size={21} />}
+            tone="green"
+            loading={accountingLoading}
+            footer={
+              <>
+                <Badge tone="green" className="gap-1.5">
+                  <CheckCircle2 size={12} />{' '}
+                  {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
+                </Badge>
+                <span className="text-[11px] font-semibold text-slate-600">
+                  movimientos de ahorro mensual
+                </span>
+              </>
+            }
+          />
 
-          <Card className="flex min-h-[230px] flex-col border-t-4 border-t-[var(--orange)] bg-card text-card-foreground">
-            <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-              <div className="min-w-0 space-y-1.5">
-                <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-700">
-                  Gastos Administrativos
-                </CardDescription>
-                <CardTitle className="break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-950 tabular-nums">
-                  <MetricValue loading={accountingLoading} value={adminExpensesValue} />
-                </CardTitle>
-              </div>
-              <span
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-slate-100 text-[var(--orange-dark)]"
-                aria-hidden="true"
-              >
-                <ReceiptText size={21} />
-              </span>
-            </CardHeader>
-            <CardContent className="flex flex-1 flex-col gap-4">
-              {accountingLoading ? (
-                <>
-                  <Skeleton className="h-4 w-48" />
-                  <Skeleton className="h-6 w-40 rounded-full" />
-                </>
-              ) : (
-                <>
-                  <p className="text-xs font-medium leading-relaxed text-slate-700">
-                    Retenido de Ahorro Mensual ($1/mes).
-                  </p>
-                  <div className="mt-auto flex flex-wrap items-center gap-2">
-                    <Badge tone="amber">$1/mes retenido</Badge>
-                    <span className="text-[11px] font-semibold text-slate-700">{accountingFoot}</span>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+          <MetricCard
+            label="Gastos Administrativos"
+            value={adminExpensesValue}
+            description="Retenido de Ahorro Mensual ($1/mes)."
+            icon={<ReceiptText size={21} />}
+            tone="orange"
+            loading={accountingLoading}
+            footer={
+              <>
+                <Badge tone="amber">$1/mes retenido</Badge>
+                <span className="text-[11px] font-semibold text-slate-600">{accountingFoot}</span>
+              </>
+            }
+          />
 
-          <Card className="flex min-h-[230px] flex-col border-t-4 border-t-[var(--gold)] bg-card text-card-foreground">
-            <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-              <div className="min-w-0 space-y-1.5">
-                <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-700">
-                  Fondo de Aportaciones
-                </CardDescription>
-                <CardTitle className="break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-950 tabular-nums">
-                  <MetricValue loading={accountingLoading} value={initialContributionsValue} />
-                </CardTitle>
-              </div>
-              <span
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-slate-100 text-[var(--gold-dark)]"
-                aria-hidden="true"
-              >
-                <HandCoins size={21} />
-              </span>
-            </CardHeader>
-            <CardContent className="flex flex-1 flex-col gap-4">
-              {accountingLoading ? (
-                <>
-                  <Skeleton className="h-4 w-52" />
-                  <Skeleton className="h-6 w-36 rounded-full" />
-                </>
-              ) : (
-                <>
-                  <p className="text-xs font-medium leading-relaxed text-slate-700">
-                    Total de aportaciones iniciales de los socios.
-                  </p>
-                  <div className="mt-auto flex flex-wrap items-center gap-2">
-                    <Badge tone="gray">Aporte inicial</Badge>
-                    <span className="text-[11px] font-semibold text-slate-700">{accountingFoot}</span>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+          <MetricCard
+            label="Fondo de Aportaciones"
+            value={initialContributionsValue}
+            description="Total de aportaciones iniciales de los socios."
+            icon={<HandCoins size={21} />}
+            tone="gold"
+            loading={accountingLoading}
+            footer={
+              <>
+                <Badge tone="gray">Aporte inicial</Badge>
+                <span className="text-[11px] font-semibold text-slate-600">{accountingFoot}</span>
+              </>
+            }
+          />
         </section>
       )}
 
