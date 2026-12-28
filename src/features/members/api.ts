@@ -212,6 +212,9 @@ export type MemberSavingsHistoryMovement = {
   date: string
   type: string
   amount: string
+  netAmount?: string | null
+  grossAmount?: string | null
+  adminFee?: string | null
   description: string | null
   reference: string | null
 }

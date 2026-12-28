@@ -20,6 +20,7 @@ import {
   HandCoins,
   Landmark,
   PiggyBank,
+  ReceiptText,
   Sparkles,
   TrendingUp,
   Wallet,
@@ -171,6 +172,9 @@ export default function DashboardPage() {
 
   const recentMovements = useMemo(() => movements.slice(0, 6), [movements])
   const hasChartData = statementItems.length > 0 && evolutionData.some((point) => point.balance > 0)
+  const adminExpensesCollected = Number(savings?.adminFees?.collected ?? 0)
+  const adminExpensesAvailable = Number(savings?.adminFees?.available ?? 0)
+  const adminExpensesValue = !savings ? '…' : money(adminExpensesCollected)
 
   const dues = savings?.dues
   const tipText = !canManageSavings
@@ -211,7 +215,7 @@ export default function DashboardPage() {
         }
       />
 
-      <section className="kpi-grid kpi-grid-3" aria-label="Indicadores principales">
+      <section className="kpi-grid" aria-label="Indicadores principales">
         <article className="kpi-card kpi-emerald">
           <div className="kpi-decor" aria-hidden="true" />
           <div className="kpi-top">
@@ -262,6 +266,22 @@ export default function DashboardPage() {
               <CheckCircle2 size={14} /> {formatBreakdownPercent(soloAportacionesShare)}
             </span>
             <span className="kpi-foot-note">del ahorro total</span>
+          </div>
+        </article>
+
+        <article className="kpi-card kpi-meta">
+          <div className="kpi-top">
+            <span className="kpi-label">Gastos Administrativos</span>
+            <span className="kpi-icon kpi-icon-soft">
+              <ReceiptText size={20} />
+            </span>
+          </div>
+          <strong className="kpi-value">{adminExpensesValue}</strong>
+          <span className="kpi-sub">Total acumulado recaudado</span>
+          <div className="kpi-foot">
+            <span className="kpi-foot-note">
+              Saldo disponible: {money(adminExpensesAvailable)}
+            </span>
           </div>
         </article>
       </section>
@@ -447,7 +467,14 @@ export default function DashboardPage() {
                             </span>
                             <span className="movement-concept-copy">
                               <b>{movement.concept}</b>
-                              <small>{movement.accountName}</small>
+                              {movement.adminFee && movement.adminFee > 0 ? (
+                                <small>
+                                  Pago {money(movement.grossAmount ?? Math.abs(movement.signedAmount))} · Ahorro{' '}
+                                  {money(movement.amount)} · Gasto adm. {money(movement.adminFee)}
+                                </small>
+                              ) : (
+                                <small>{movement.accountName}</small>
+                              )}
                             </span>
                           </div>
                         </td>

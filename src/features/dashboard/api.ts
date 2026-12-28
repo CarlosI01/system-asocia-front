@@ -59,6 +59,11 @@ export type DashboardSummary = {
     activePrograms: number
     claims: { total: number; open: number; approvedAmount: string; byStatus: Record<string, number> }
   }
+  adminExpenses: {
+    collected: string
+    spent: string
+    available: string
+  }
   alerts: Array<{ code: string; severity: 'warning' | 'critical'; count: number; message: string }>
   recentActivity: Array<{
     type: 'audit' | 'activity'

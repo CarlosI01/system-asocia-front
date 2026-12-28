@@ -41,6 +41,8 @@ export type MovementView = {
   accountName: string
   accountType: string
   reference?: string
+  grossAmount?: number
+  adminFee?: number
   raw: StatementItem
 }
 
@@ -155,6 +157,10 @@ export function buildMovementViews(items: StatementItem[], accounts: AccountView
       accountName,
       accountType: item.accountType,
       reference: item.receipt?.receiptNumber ?? item.journalEntry?.entryNumber,
+      grossAmount: item.receipt?.grossAmount
+        ? Number(item.receipt.grossAmount) || undefined
+        : undefined,
+      adminFee: item.receipt?.adminFee ? Number(item.receipt.adminFee) || 0 : 0,
       raw: item,
     }
   })

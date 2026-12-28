@@ -79,6 +79,11 @@ export type MemberSavings = {
     overdueCount: number
     paidCount: number
   }
+  adminFees?: {
+    collected: string
+    spent: string
+    available: string
+  }
 }
 
 export type StatementItem = {
@@ -99,7 +104,13 @@ export type StatementItem = {
     sourceType: string
     status: string
   } | null
-  receipt: { id: string; receiptNumber: string; status: string } | null
+  receipt: {
+    id: string
+    receiptNumber: string
+    status: string
+    grossAmount?: string | null
+    adminFee?: string | null
+  } | null
 }
 
 export type StatementResponse = {

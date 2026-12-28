@@ -481,6 +481,9 @@ export default function MemberDetailPage() {
                         <tbody className="divide-y divide-[var(--border)]">
                           {visibleHistoryMovements.map((movement) => {
                             const isInitial = isInitialContributionMovement(movement)
+                            const adminFee = Number(movement.adminFee || 0)
+                            const grossAmount = Number(movement.grossAmount || movement.amount || 0)
+                            const showBreakdown = !isInitial && adminFee > 0
                             return (
                               <tr key={movement.id} className="align-top">
                                 <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-[var(--foreground)]">
@@ -491,6 +494,12 @@ export default function MemberDetailPage() {
                                   <span className="mt-0.5 block text-[10.5px] font-normal text-[var(--muted-foreground)]">
                                     {isInitial ? 'Único · No reembolsable' : 'Reembolsable'}
                                   </span>
+                                  {showBreakdown ? (
+                                    <span className="mt-1 block text-[10.5px] font-semibold text-[var(--foreground)]">
+                                      Pago {money(grossAmount)} · Ahorro {money(movement.amount)} · Gasto
+                                      adm. {money(adminFee)}
+                                    </span>
+                                  ) : null}
                                 </td>
                                 <td
                                   className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
@@ -499,7 +508,12 @@ export default function MemberDetailPage() {
                                       : 'text-[#1b6b4a]'
                                   }`}
                                 >
-                                  {money(movement.amount)}
+                                  <span className="block">{money(movement.amount)}</span>
+                                  {showBreakdown ? (
+                                    <span className="mt-0.5 block text-[10px] font-normal text-[var(--muted-foreground)]">
+                                      Ahorro neto
+                                    </span>
+                                  ) : null}
                                 </td>
                                 <td className="px-4 py-3 text-[var(--muted-foreground)]">
                                   <p>{savingsMovementDescription(movement)}</p>

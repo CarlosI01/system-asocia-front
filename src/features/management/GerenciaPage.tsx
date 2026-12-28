@@ -1,13 +1,17 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
+  ArrowUpFromLine,
   BadgeCheck,
   Banknote,
   CalendarDays,
   CheckCircle2,
   Download,
   FileText,
+  HandCoins,
+  ReceiptText,
   Scale,
   ShieldCheck,
+  Wallet,
   XCircle,
 } from 'lucide-react'
 import {
@@ -40,19 +44,45 @@ import {
 import { MeetingsTab, PayFineModal } from '@/features/secretariat/SecretariatPage'
 import { useSecretariatFines, useSecretariatMembers } from '@/features/secretariat/hooks'
 import type { SecretariatFine, SecretariatFineEstado } from '@/features/secretariat/api'
-import { dateOnly, dateTime, money, number, statusLabel, statusTone } from '@/lib/format'
+import {
+  useAdminExpenses,
+  useCreateAdminExpense,
+} from '@/features/management/adminExpensesHooks'
+import type { AdminExpenseMovement } from '@/features/management/adminExpensesApi'
+import { dateOnly, dateTime, money, number, statusLabel, statusTone, todayIso } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import { creditModalityLabel } from '@/lib/whatsapp'
 import { useAuthStore } from '@/stores/useAuthStore'
 
-type GerenciaTab = 'aprobaciones' | 'convocatorias' | 'multas'
+type GerenciaTab = 'aprobaciones' | 'convocatorias' | 'multas' | 'gastos'
 type Notice = { tone: 'success' | 'error'; message: string } | null
 type FineFilter = 'TODAS' | SecretariatFineEstado
+
+const ADMIN_EXPENSE_READ_PERMISSIONS = [
+  'governance.read',
+  'governance.manage',
+  'fines.read',
+  'fines.review',
+  'fines.approve',
+  'fines.collect',
+  'loans.presidency_approve',
+  'savings.collect',
+  'treasury.read',
+] as const
+
+const ADMIN_EXPENSE_CREATE_PERMISSIONS = [
+  'governance.manage',
+  'fines.approve',
+  'loans.presidency_approve',
+  'savings.collect',
+  'treasury.read',
+] as const
 
 const tabs: Array<{ key: GerenciaTab; label: string; icon: ReactNode }> = [
   { key: 'aprobaciones', label: 'Aprobaciones de Crédito', icon: <BadgeCheck size={14} /> },
   { key: 'convocatorias', label: 'Convocatorias', icon: <CalendarDays size={14} /> },
   { key: 'multas', label: 'Multas y Contabilidad', icon: <Scale size={14} /> },
+  { key: 'gastos', label: 'Gastos Administrativos', icon: <ReceiptText size={14} /> },
 ]
 
 const EMPTY_CREDIT_REQUEST_VALUES: CreditRequestValues = {
@@ -206,13 +236,16 @@ export default function GerenciaPage() {
       'governance.manage',
     ]),
   )
+  const canViewAdminExpenses = useAuthStore((state) =>
+    state.canAny(ADMIN_EXPENSE_READ_PERMISSIONS),
+  )
 
   return (
     <div>
       <PageHeader
         eyebrow="Panel administrativo · Gerencia"
         title="Gerencia"
-        description="Aprobación final de créditos dictaminados por el Comité/Mesa de Crédito, gestión de convocatorias y control contable de multas de socios."
+        description="Aprobación final de créditos dictaminados por el Comité/Mesa de Crédito, gestión de convocatorias y control contable de multas y gastos administrativos."
       />
       <Tabs
         items={tabs}
@@ -247,6 +280,16 @@ export default function GerenciaPage() {
         ) : (
           <Alert tone="warning" title="Sin permisos de multas">
             Tu perfil no tiene permisos para consultar la contabilidad de multas.
+          </Alert>
+        )
+      ) : null}
+
+      {tab === 'gastos' ? (
+        canViewAdminExpenses ? (
+          <AdminExpensesTab />
+        ) : (
+          <Alert tone="warning" title="Sin permisos de gastos administrativos">
+            Tu perfil no tiene permisos para consultar el Fondo de Gastos Administrativos.
           </Alert>
         )
       ) : null}
@@ -755,6 +798,292 @@ function GerenciaDecisionForm({
         </Button>
       </div>
     </div>
+  )
+}
+
+function AdminExpensesTab() {
+  const query = useAdminExpenses()
+  const canCreate = useAuthStore((state) =>
+    state.canAny(ADMIN_EXPENSE_CREATE_PERMISSIONS),
+  )
+  const [expenseOpen, setExpenseOpen] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const summary = query.data?.summary
+  const movements = query.data?.data ?? []
+
+  const columns: Array<Column<AdminExpenseMovement>> = [
+    {
+      key: 'date',
+      header: 'Fecha',
+      cell: (row) => <span className="font-medium tabular-nums">{dateOnly(row.expenseDate)}</span>,
+    },
+    {
+      key: 'concept',
+      header: 'Concepto / Para qué se sacó',
+      cell: (row) => (
+        <div className="max-w-[320px]">
+          <p className="font-medium text-[var(--foreground)]">{row.concept}</p>
+          {row.note ? (
+            <p className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">
+              {row.note}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'responsible',
+      header: 'Responsable',
+      cell: (row) => <span className="text-[12px]">{row.responsible}</span>,
+    },
+    {
+      key: 'amount',
+      header: 'Monto',
+      cell: (row) => (
+        <span className="font-semibold tabular-nums text-[#a8403c]">-{money(row.amount)}</span>
+      ),
+      className: 'text-right',
+      headerClassName: 'text-right',
+    },
+    {
+      key: 'entry',
+      header: 'Asiento',
+      cell: (row) =>
+        row.journalEntryNumber ? (
+          <span className="font-mono text-[11px] font-semibold text-[var(--primary)]">
+            {row.journalEntryNumber}
+          </span>
+        ) : (
+          <span className="text-[11px] text-[var(--muted-foreground)]">—</span>
+        ),
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      {notice ? <Alert tone={notice.tone}>{notice.message}</Alert> : null}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Total Recaudado"
+          value={query.isPending ? '…' : money(summary?.totalCollected ?? '0.00')}
+          tone="green"
+          icon={<HandCoins size={15} />}
+          hint="Descuentos administrativos acumulados"
+        />
+        <StatCard
+          label="Total Gastado / Egresado"
+          value={query.isPending ? '…' : money(summary?.totalSpent ?? '0.00')}
+          tone="amber"
+          icon={<ArrowUpFromLine size={15} />}
+          hint={`${number(summary?.movementsCount ?? 0)} egreso(s) registrado(s)`}
+        />
+        <StatCard
+          label="Saldo Disponible"
+          value={query.isPending ? '…' : money(summary?.availableBalance ?? '0.00')}
+          tone="blue"
+          icon={<Wallet size={15} />}
+          hint="Recaudado menos egresos del fondo"
+        />
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Fondo de Gastos Administrativos"
+          description="Control contable de los descuentos por Ahorro Mensual y de los egresos autorizados por Gerencia. Cada egreso descuenta automáticamente del saldo disponible y genera asiento contable."
+          icon={<ReceiptText size={16} />}
+          actions={
+            canCreate ? (
+              <Button
+                size="sm"
+                icon={<ArrowUpFromLine size={14} />}
+                onClick={() => {
+                  setNotice(null)
+                  setExpenseOpen(true)
+                }}
+              >
+                Registrar egreso
+              </Button>
+            ) : (
+              <Badge tone="gray">Solo lectura</Badge>
+            )
+          }
+        />
+
+        {query.isError ? (
+          <ErrorState
+            message={getErrorMessage(query.error)}
+            onRetry={() => void query.refetch()}
+          />
+        ) : query.isPending ? (
+          <LoadingState label="Cargando Fondo de Gastos Administrativos…" />
+        ) : movements.length === 0 ? (
+          <EmptyState
+            icon={<ReceiptText size={18} />}
+            title="Sin egresos registrados"
+            description="Cuando Gerencia registre un egreso del fondo aparecerá aquí con su fecha, concepto, responsable y asiento contable."
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            rows={movements}
+            rowKey={(row) => row.id}
+            emptyTitle="Sin egresos registrados"
+            tableClassName="min-w-[760px]"
+          />
+        )}
+      </Card>
+
+      {expenseOpen ? (
+        <AdminExpenseModal
+          availableBalance={summary?.availableBalance ?? '0.00'}
+          onClose={() => setExpenseOpen(false)}
+          onSaved={(message) => {
+            setExpenseOpen(false)
+            setNotice({ tone: 'success', message })
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function AdminExpenseModal({
+  availableBalance,
+  onClose,
+  onSaved,
+}: {
+  availableBalance: string
+  onClose: () => void
+  onSaved: (message: string) => void
+}) {
+  const authUser = useAuthStore((state) => state.user)
+  const create = useCreateAdminExpense()
+  const [expenseDate, setExpenseDate] = useState(todayIso())
+  const [concept, setConcept] = useState('')
+  const [amount, setAmount] = useState('')
+  const [responsible, setResponsible] = useState(authUser?.name ?? '')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+
+  async function submit() {
+    setError('')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
+      setError('Selecciona la fecha del egreso.')
+      return
+    }
+    if (concept.trim().length < 3) {
+      setError('Describe el concepto o para qué se sacó el dinero (mínimo 3 caracteres).')
+      return
+    }
+    const numericAmount = Number(amount)
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError('Ingresa un monto mayor a cero.')
+      return
+    }
+    if (numericAmount > Number(availableBalance) + 0.0001) {
+      setError(`El monto no puede superar el saldo disponible (${money(availableBalance)}).`)
+      return
+    }
+    if (responsible.trim().length < 2) {
+      setError('Indica el responsable del egreso.')
+      return
+    }
+
+    try {
+      const response = await create.mutateAsync({
+        expenseDate,
+        concept: concept.trim(),
+        amount: numericAmount.toFixed(2),
+        responsible: responsible.trim(),
+        note: note.trim() || null,
+      })
+      onSaved(
+        `Egreso registrado por ${money(response.data.amount)}. Saldo disponible: ${money(response.summary.availableBalance)}.`,
+      )
+    } catch (submitError) {
+      setError(getErrorMessage(submitError))
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Registrar egreso de Gastos Administrativos"
+      description={`Saldo disponible actual: ${money(availableBalance)}. El egreso se respalda con asiento contable y queda auditado.`}
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+            Cancelar
+          </Button>
+          <Button
+            variant="primary"
+            icon={<ArrowUpFromLine size={15} />}
+            loading={create.isPending}
+            onClick={() => void submit()}
+          >
+            Registrar egreso
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Fecha del egreso" required>
+            <Input
+              type="date"
+              value={expenseDate}
+              onChange={(event) => setExpenseDate(event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Monto (USD)"
+            required
+            hint={`Saldo disponible: ${money(availableBalance)}`}
+          >
+            <Input
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputMode="decimal"
+              max={availableBalance}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="0.00"
+            />
+          </Field>
+        </div>
+        <Field label="Concepto / Para qué se sacó" required>
+          <Input
+            value={concept}
+            onChange={(event) => setConcept(event.target.value)}
+            maxLength={300}
+            placeholder="Ej. Compra de papelería, mantenimiento, servicios básicos…"
+          />
+        </Field>
+        <Field label="Responsable" required>
+          <Input
+            value={responsible}
+            onChange={(event) => setResponsible(event.target.value)}
+            maxLength={180}
+            placeholder="Nombre de quien autoriza o recibe el egreso"
+          />
+        </Field>
+        <Field label="Observación (opcional)">
+          <Textarea
+            rows={3}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={800}
+            placeholder="Detalle adicional, comprobante o referencia…"
+          />
+        </Field>
+      </div>
+    </Modal>
   )
 }
 

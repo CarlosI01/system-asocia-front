@@ -161,6 +161,9 @@
 .kpi-card.kpi-gold .kpi-sub {
   color: rgba(17, 24, 39, 0.7);
 }
+.kpi-card.kpi-meta .kpi-sub {
+  color: var(--muted);
+}
 
 .kpi-foot {
   display: flex;

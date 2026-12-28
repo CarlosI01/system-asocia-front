@@ -287,7 +287,14 @@ export default function AccountsPage() {
                           <span className={cn('movement-dot', MOVEMENT_CLASS[movement.type])} aria-hidden="true" />
                           <div className="movement-concept-copy">
                             <b>{movement.concept}</b>
-                            <small>{movement.accountName}</small>
+                            {movement.adminFee && movement.adminFee > 0 ? (
+                              <small>
+                                Pago {money(movement.grossAmount ?? Math.abs(movement.signedAmount))} ·
+                                Ahorro {money(movement.amount)} · Gasto adm. {money(movement.adminFee)}
+                              </small>
+                            ) : (
+                              <small>{movement.accountName}</small>
+                            )}
                           </div>
                         </div>
                       </td>

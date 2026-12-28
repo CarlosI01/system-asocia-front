@@ -32,6 +32,10 @@ export const institutionalConfigurationSchema = configurationSchema.extend({
     (value) => Number(value) >= 0,
     'El gasto administrativo no puede ser negativo.',
   ),
+  montoGastoAdministrativoAhorroMensual: moneyText.refine(
+    (value) => Number(value) >= 0,
+    'El gasto administrativo por ahorro mensual no puede ser negativo.',
+  ),
   plazoMinimoRetiroAhorroDias: z.coerce
     .number()
     .int('Usa un número entero de días.')

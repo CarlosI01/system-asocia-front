@@ -372,7 +372,14 @@ export default function SavingsPage() {
                         <span className={cn('movement-dot', MOVEMENT_CLASS[item.type])} aria-hidden="true" />
                         <div className="movement-concept-copy">
                           <b>{item.concept}</b>
-                          <small>{MOVEMENT_LABEL[item.type]} registrado</small>
+                          {item.adminFee && item.adminFee > 0 ? (
+                            <small>
+                              Pago {money(item.grossAmount ?? item.amount)} · Ahorro {money(item.amount)} ·
+                              Gasto adm. {money(item.adminFee)}
+                            </small>
+                          ) : (
+                            <small>{MOVEMENT_LABEL[item.type]} registrado</small>
+                          )}
                         </div>
                       </div>
                     </td>

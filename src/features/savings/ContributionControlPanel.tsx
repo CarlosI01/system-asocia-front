@@ -56,6 +56,9 @@ type RegisteredContribution = {
   phone: string | null
   period: string
   amount: number
+  grossAmount: number
+  netAmount: number
+  adminFee: number
   date: string
   receiptId: string
   receiptNumber: string
@@ -571,6 +574,9 @@ function ContributionPaymentModal({
       {
         onSuccess: (response) => {
           const receipt = response.data
+          const grossAmount = Number(receipt.amount ?? numericAmount)
+          const adminFee = Number(receipt.adminFee ?? 0)
+          const netAmount = Number(receipt.capital ?? grossAmount - adminFee)
           onRegistered({
             memberId: row.memberId,
             memberCode: row.memberCode,
@@ -578,6 +584,9 @@ function ContributionPaymentModal({
             phone: row.phone,
             period,
             amount: numericAmount,
+            grossAmount,
+            netAmount,
+            adminFee,
             date: receipt.receivedOn ?? valueDate,
             receiptId: receipt.id,
             receiptNumber: receipt.receiptNumber,
@@ -804,8 +813,16 @@ function ContributionSuccessModal({
             <dd>{periodTitle(record.period)}</dd>
           </div>
           <div>
-            <dt>Monto</dt>
-            <dd>{money(record.amount)}</dd>
+            <dt>Monto pagado</dt>
+            <dd>{money(record.grossAmount ?? record.amount)}</dd>
+          </div>
+          <div>
+            <dt>Ahorro neto</dt>
+            <dd>{money(record.netAmount ?? record.amount)}</dd>
+          </div>
+          <div>
+            <dt>Gasto administrativo</dt>
+            <dd>{money(record.adminFee ?? 0)}</dd>
           </div>
           <div>
             <dt>Fecha</dt>
@@ -820,6 +837,17 @@ function ContributionSuccessModal({
             <dd>{record.receiptNumber}</dd>
           </div>
         </dl>
+
+        <div className="contrib-member-box">
+          <div>
+            <b>
+              Pago {money(record.grossAmount ?? record.amount)} · Ahorro{' '}
+              {money(record.netAmount ?? record.amount)} · Gasto adm.{' '}
+              {money(record.adminFee ?? 0)}
+            </b>
+            <small>El ahorro neto se acredita al saldo acumulado del socio.</small>
+          </div>
+        </div>
 
         <div className="contrib-wa-preview">
           <span>Mensaje de confirmación por WhatsApp</span>

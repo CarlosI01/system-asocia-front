@@ -40,6 +40,8 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
     mesCierreAnual: configuration.mesCierreAnual,
     montoMinimoFondoVoluntario: configuration.montoMinimoFondoVoluntario,
     montoGastoAdministrativo: configuration.montoGastoAdministrativo,
+    montoGastoAdministrativoAhorroMensual:
+      configuration.montoGastoAdministrativoAhorroMensual ?? '1.00',
     plazoMinimoRetiroAhorroDias: String(configuration.plazoMinimoRetiroAhorroDias),
     montoMultaInasistenciaReunion: configuration.montoMultaInasistenciaReunion,
     periodoVigenciaTasasAnio: String(configuration.periodoVigenciaTasasAnio),
@@ -55,6 +57,8 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
     mutation.mutate(
       {
         montoGastoAdministrativo: parsed.montoGastoAdministrativo,
+        montoGastoAdministrativoAhorroMensual:
+          parsed.montoGastoAdministrativoAhorroMensual,
         plazoMinimoRetiroAhorroDias: parsed.plazoMinimoRetiroAhorroDias,
         montoMultaInasistenciaReunion: parsed.montoMultaInasistenciaReunion,
         periodoVigenciaTasasAnio: parsed.periodoVigenciaTasasAnio,
@@ -122,7 +126,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Reglas de negocio de la directiva</p>
             <FormGrid>
               <Field
-                label="Gasto Administrativo (USD)"
+                label="Gasto Administrativo por retiro (USD)"
                 required
                 error={form.errors.montoGastoAdministrativo}
                 hint="Valor automático por retiro de Ahorro Anual y por liquidación de haberes. Se registra como ingreso administrativo."
@@ -187,6 +191,23 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
           <div className="border-t border-[var(--border)] pt-4">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Operación de aportaciones y ahorro</p>
             <FormGrid>
+              <Field
+                label="Gasto administrativo por ahorro mensual ($)"
+                required
+                error={form.errors.montoGastoAdministrativoAhorroMensual}
+                hint="Se descuenta de cada pago de Ahorro Mensual. Ej. pago $25.00 → ahorro neto $24.00 + gasto administrativo $1.00."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.montoGastoAdministrativoAhorroMensual}
+                  onChange={(event) =>
+                    form.setValue('montoGastoAdministrativoAhorroMensual', event.target.value)
+                  }
+                />
+              </Field>
               <Field label="Cuota de Certificados de Aportación (USD)" required error={form.errors.montoAportacionMensual} hint="Cuota obligatoria mensual.">
                 <Input
                   type="number"
@@ -301,7 +322,8 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
             <p className="font-semibold text-[var(--foreground)]">Cómo se aplican los parámetros</p>
             <ul className="mt-1 list-disc space-y-1 pl-4">
               <li><strong>Ahorro Anual:</strong> el retiro parcial se bloquea hasta cumplir {number(form.values.plazoMinimoRetiroAhorroDias || 0)} días desde el primer depósito del ciclo.</li>
-              <li><strong>Gasto Administrativo:</strong> al retirar Ahorro Anual se descuenta {money(form.values.montoGastoAdministrativo || '0')} del monto bruto; el comprobante muestra el gasto y el neto entregado.</li>
+              <li><strong>Gasto Administrativo por retiro:</strong> al retirar Ahorro Anual se descuenta {money(form.values.montoGastoAdministrativo || '0')} del monto bruto; el comprobante muestra el gasto y el neto entregado.</li>
+              <li><strong>Gasto Administrativo por Ahorro Mensual:</strong> en cada pago se descuentan {money(form.values.montoGastoAdministrativoAhorroMensual || '0')} y el ahorro neto se acredita al socio; lo recaudado se controla en Gerencia.</li>
               <li><strong>Secretaría:</strong> cada Falta injustificada genera una multa pendiente de {money(form.values.montoMultaInasistenciaReunion || '0')}.</li>
               <li><strong>Créditos:</strong> las tasas del catálogo corresponden al período {form.values.periodoVigenciaTasasAnio || '—'} y se versionan al editarlas.</li>
               <li><strong>Aportación Inicial:</strong> el alta de socio precarga y registra {money(form.values.montoAportacionInicial || '0')} como pago único configurado desde el servidor.</li>

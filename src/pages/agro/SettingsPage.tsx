@@ -228,6 +228,7 @@ export default function SettingsPage() {
   const [cfgMinVoluntary, setCfgMinVoluntary] = useState('')
   const [cfgWithdrawalDays, setCfgWithdrawalDays] = useState('')
   const [cfgAdminExpense, setCfgAdminExpense] = useState('')
+  const [cfgMonthlyAdminExpense, setCfgMonthlyAdminExpense] = useState('')
   const [cfgAttendanceFine, setCfgAttendanceFine] = useState('')
   const [cfgAllowException, setCfgAllowException] = useState(false)
   const [cfgErrors, setCfgErrors] = useState<Record<string, string>>({})
@@ -249,6 +250,9 @@ export default function SettingsPage() {
     setCfgMinVoluntary(String(Number(configuration.montoMinimoFondoVoluntario) || 0))
     setCfgWithdrawalDays(String(configuration.plazoMinimoRetiroAhorroDias))
     setCfgAdminExpense(String(Number(configuration.montoGastoAdministrativo) || 0))
+    setCfgMonthlyAdminExpense(
+      String(Number(configuration.montoGastoAdministrativoAhorroMensual ?? 1) || 0),
+    )
     setCfgAttendanceFine(String(Number(configuration.montoMultaInasistenciaReunion) || 0))
     setCfgAllowException(Boolean(configuration.permiteExcepcionMonto))
     setCfgErrors({})
@@ -264,6 +268,7 @@ export default function SettingsPage() {
         mesCierreAnual: Number(cfgClosingMonth),
         montoMinimoFondoVoluntario: parseAmount(cfgMinVoluntary).toFixed(2),
         montoGastoAdministrativo: parseAmount(cfgAdminExpense).toFixed(2),
+        montoGastoAdministrativoAhorroMensual: parseAmount(cfgMonthlyAdminExpense).toFixed(2),
         plazoMinimoRetiroAhorroDias: Number(cfgWithdrawalDays),
         montoMultaInasistenciaReunion: parseAmount(cfgAttendanceFine).toFixed(2),
       }),
@@ -285,6 +290,9 @@ export default function SettingsPage() {
     if (parseAmount(cfgInitialContribution) < 0) errors.initialContribution = 'El monto del aporte inicial no puede ser negativo.'
     if (parseAmount(cfgMinVoluntary) < 0) errors.minVoluntary = 'El monto no puede ser negativo.'
     if (parseAmount(cfgAdminExpense) < 0) errors.adminExpense = 'El monto no puede ser negativo.'
+    if (parseAmount(cfgMonthlyAdminExpense) < 0) {
+      errors.monthlyAdminExpense = 'El monto no puede ser negativo.'
+    }
     if (parseAmount(cfgAttendanceFine) < 0) errors.fine = 'El monto no puede ser negativo.'
     const days = Number(cfgWithdrawalDays)
     if (!Number.isInteger(days) || days < 0 || days > 3650) errors.days = 'Ingresa un número entero entre 0 y 3650 días.'
@@ -321,7 +329,11 @@ export default function SettingsPage() {
         label: 'Permanencia mínima de retiro',
         value: `${configuration?.plazoMinimoRetiroAhorroDias ?? 365} días`,
       },
-      { label: 'Gasto administrativo', value: money(Number(configuration?.montoGastoAdministrativo ?? 0)) },
+      { label: 'Gasto administrativo (Ahorro Anual)', value: money(Number(configuration?.montoGastoAdministrativo ?? 0)) },
+      {
+        label: 'Gasto administrativo por ahorro mensual',
+        value: money(Number(configuration?.montoGastoAdministrativoAhorroMensual ?? 1)),
+      },
       { label: 'Multa por inasistencia', value: money(Number(configuration?.montoMultaInasistenciaReunion ?? 0)) },
     ],
     [configuration, plan],
@@ -779,7 +791,7 @@ export default function SettingsPage() {
                   <div className="form-grid-2">
                     <TextField
                       id="cfg-admin-expense"
-                      label="Gasto administrativo"
+                      label="Gasto administrativo por retiro (Ahorro Anual)"
                       prefix="$"
                       inputMode="decimal"
                       value={cfgAdminExpense}
@@ -802,6 +814,23 @@ export default function SettingsPage() {
                       }}
                       error={cfgErrors.fine}
                       readOnly={!canEditConfig}
+                    />
+                  </div>
+
+                  <div className="form-grid-2">
+                    <TextField
+                      id="cfg-monthly-admin-expense"
+                      label="Gasto administrativo por ahorro mensual ($)"
+                      prefix="$"
+                      inputMode="decimal"
+                      value={cfgMonthlyAdminExpense}
+                      onChange={(event) => {
+                        setCfgMonthlyAdminExpense(event.target.value.replace(/[^0-9.,]/g, ''))
+                        setCfgErrors((current) => ({ ...current, monthlyAdminExpense: '' }))
+                      }}
+                      error={cfgErrors.monthlyAdminExpense}
+                      readOnly={!canEditConfig}
+                      hint="Se descuenta en cada pago de Ahorro Mensual. Ej. $25.00 → ahorro neto $24.00 + gasto administrativo $1.00."
                     />
                   </div>
 

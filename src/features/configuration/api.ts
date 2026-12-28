@@ -11,6 +11,7 @@ export type SystemConfiguration = {
   mesCierreAnual: number
   montoMinimoFondoVoluntario: string
   montoGastoAdministrativo: string
+  montoGastoAdministrativoAhorroMensual: string
   plazoMinimoRetiroAhorroDias: number
   montoMultaInasistenciaReunion: string
   periodoVigenciaTasasAnio: number
