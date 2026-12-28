@@ -5,9 +5,9 @@ import AppShell from '@/app/AppShell'
 import { ModuleErrorBoundary } from '@/app/ModuleErrorBoundary'
 import { MemberProvider } from '@/context/MemberContext'
 import { queryClient } from '@/lib/queryClient'
+import LoginPage from '@/pages/LoginPage'
 import { useAuthStore } from '@/stores/useAuthStore'
 
-const LoginPage = lazy(() => import('@/pages/LoginPage'))
 const DashboardPage = lazy(() => import('@/pages/agro/DashboardPage'))
 const AccountsPage = lazy(() => import('@/pages/agro/AccountsPage'))
 const SavingsPage = lazy(() => import('@/pages/agro/SavingsPage'))

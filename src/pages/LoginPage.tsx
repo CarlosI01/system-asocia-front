@@ -8,13 +8,8 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  Leaf,
   Lock,
   ShieldCheck,
-  Sparkles,
-  Sprout,
-  Target,
-  TrendingUp,
   UserRound,
 } from 'lucide-react'
 import { forgotPasswordRequest, loginWithIdentifier } from '@/api/agroAuth'
@@ -23,17 +18,15 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { cn } from '@/lib/utils'
 
 type Mode = 'login' | 'forgot'
-type LoadingState = 'form' | 'demo-admin' | 'demo-member' | 'forgot' | null
-
-const DEMO_ADMIN = { email: 'admin@innovacionagro.ec', password: 'AdminAgro2026!' }
-const DEMO_MEMBER = { email: 'luis.vera@innovacionagro.ec', password: 'SocioAgro2026!' }
+type LoadingState = 'form' | 'forgot' | null
 
 export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
   const state = location.state as { from?: unknown } | null
-  const redirectTo = typeof state?.from === 'string' && state.from.startsWith('/') ? state.from : '/'
+  const fromPath = typeof state?.from === 'string' ? state.from : ''
+  const redirectTo = fromPath.startsWith('/') && fromPath !== '/login' ? fromPath : '/'
 
   const isAuthenticated = useAuthStore((store) => store.isAuthenticated)
   const setSession = useAuthStore((store) => store.setSession)
@@ -103,19 +96,6 @@ export default function LoginPage() {
     if (!validateLogin()) return
     setLoading('form')
     await performLogin(identifier, password)
-  }
-
-  async function handleDemoLogin(kind: 'admin' | 'member') {
-    if (loading) return
-    const credentials = kind === 'admin' ? DEMO_ADMIN : DEMO_MEMBER
-    setMode('login')
-    setForgotSent(false)
-    setErrors({})
-    setFormError('')
-    setIdentifier(credentials.email)
-    setPassword(credentials.password)
-    setLoading(kind === 'admin' ? 'demo-admin' : 'demo-member')
-    await performLogin(credentials.email, credentials.password)
   }
 
   function goToForgot() {
@@ -451,60 +431,6 @@ export default function LoginPage() {
                   )}
                 </button>
               </form>
-
-              <div className="login-divider" aria-hidden="true">
-                <span />
-                <em>o explora con una cuenta de demostración</em>
-                <span />
-              </div>
-
-              {/*<div className="login-demo">*/}
-              {/*  <div className="login-demo-copy">*/}
-              {/*    <span className="login-demo-icon" aria-hidden="true">*/}
-              {/*      <Sparkles size={17} />*/}
-              {/*    </span>*/}
-              {/*    <div>*/}
-              {/*      <b>Cuentas de demostración · API real</b>*/}
-              {/*      <p>*/}
-              {/*        <strong>Administración:</strong> <code>{DEMO_ADMIN.email}</code> · <code>{DEMO_ADMIN.password}</code>*/}
-              {/*        <br />*/}
-              {/*        <strong>Socio:</strong> <code>{DEMO_MEMBER.email}</code> · <code>{DEMO_MEMBER.password}</code>*/}
-              {/*      </p>*/}
-              {/*    </div>*/}
-              {/*  </div>*/}
-              {/*  <div className="login-demo-actions">*/}
-              {/*    <button*/}
-              {/*      type="button"*/}
-              {/*      className="login-demo-btn"*/}
-              {/*      onClick={() => handleDemoLogin('admin')}*/}
-              {/*      disabled={busy}*/}
-              {/*    >*/}
-              {/*      {loading === 'demo-admin' ? (*/}
-              {/*        <>*/}
-              {/*          <span className="spinner spinner-dark" aria-hidden="true" /> Entrando…*/}
-              {/*        </>*/}
-              {/*      ) : (*/}
-              {/*        <>*/}
-              {/*          Entrar como administrador <ArrowRight size={15} />*/}
-              {/*        </>*/}
-              {/*      )}*/}
-              {/*    </button>*/}
-              {/*    <button*/}
-              {/*      type="button"*/}
-              {/*      className="login-demo-btn is-secondary"*/}
-              {/*      onClick={() => handleDemoLogin('member')}*/}
-              {/*      disabled={busy}*/}
-              {/*    >*/}
-              {/*      {loading === 'demo-member' ? (*/}
-              {/*        <>*/}
-              {/*          <span className="spinner spinner-dark" aria-hidden="true" /> Entrando…*/}
-              {/*        </>*/}
-              {/*      ) : (*/}
-              {/*        'Entrar como socio'*/}
-              {/*      )}*/}
-              {/*    </button>*/}
-              {/*  </div>*/}
-              {/*</div>*/}
             </>
           )}
         </section>
