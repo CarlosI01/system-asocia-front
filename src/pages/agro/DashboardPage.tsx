@@ -22,7 +22,21 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
-import { Button, Card, CardHeader, EmptyState, PageHeader } from '@/components/agro/Ui'
+import {
+  Button,
+  Card as AgroCard,
+  CardHeader as AgroCardHeader,
+  EmptyState,
+  PageHeader,
+} from '@/components/agro/Ui'
+import { Badge } from '@/components/ui/Badge'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/Card'
 import { useMember } from '@/context/MemberContext'
 import {
   compactMoney,
@@ -136,73 +150,99 @@ export default function DashboardPage() {
       />
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Indicadores principales">
-        <article className="relative flex min-h-[220px] flex-col overflow-hidden rounded-2xl border border-[#3f5c16] bg-gradient-to-br from-[#557821] via-[#46651b] to-[#324912] p-6 text-white shadow-[0_18px_36px_-24px_rgba(47,67,18,0.85)]">
-          <div
-            className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full border border-white/10 bg-white/[0.04]"
-            aria-hidden="true"
-          />
-          <div className="relative flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-white/80">Total de Ahorro</p>
-              <strong className="mt-3 block text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-white tabular-nums">
+        <Card className="flex min-h-[220px] flex-col border-t-4 border-t-[var(--green)]">
+          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+            <div className="min-w-0 space-y-1.5">
+              <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em]">
+                Total de Ahorro
+              </CardDescription>
+              <CardTitle className="break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
                 {savingsTotalValue}
-              </strong>
+              </CardTitle>
             </div>
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/15 text-white">
+            <span
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-muted text-[var(--green-dark)]"
+              aria-hidden="true"
+            >
               <PiggyBank size={21} />
             </span>
-          </div>
-          <p className="relative mt-4 text-xs font-medium leading-relaxed text-white/85">
-            Ahorro neto reembolsable e intocable de los socios.
-          </p>
-          <div className="relative mt-auto flex flex-wrap items-center gap-2 pt-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10.5px] font-bold text-white">
-              <CheckCircle2 size={13} /> {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
-            </span>
-            <span className="text-[11px] font-medium text-white/80">movimientos de ahorro mensual</span>
-          </div>
-        </article>
-
-        <article className="flex min-h-[220px] flex-col rounded-2xl border border-slate-200/90 bg-white p-6 text-slate-900 shadow-[0_10px_28px_-22px_rgba(15,23,42,0.35)]">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-500">Gastos Administrativos</p>
-              <strong className="mt-3 block break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-900 tabular-nums">
-                {adminExpensesValue}
-              </strong>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-4">
+            <p className="text-xs font-medium leading-relaxed text-muted-foreground">
+              Ahorro neto reembolsable e intocable de los socios.
+            </p>
+            <div className="mt-auto flex flex-wrap items-center gap-2">
+              <Badge tone="green" className="gap-1.5">
+                <CheckCircle2 size={12} />{' '}
+                {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
+              </Badge>
+              <span className="text-[11px] font-medium text-muted-foreground">
+                movimientos de ahorro mensual
+              </span>
             </div>
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-700">
+          </CardContent>
+        </Card>
+
+        <Card className="flex min-h-[220px] flex-col border-t-4 border-t-[var(--orange)]">
+          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+            <div className="min-w-0 space-y-1.5">
+              <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em]">
+                Gastos Administrativos
+              </CardDescription>
+              <CardTitle className="break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+                {adminExpensesValue}
+              </CardTitle>
+            </div>
+            <span
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-muted text-[var(--orange-dark)]"
+              aria-hidden="true"
+            >
               <ReceiptText size={21} />
             </span>
-          </div>
-          <p className="mt-4 text-xs font-medium leading-relaxed text-slate-500">
-            Retenido de Ahorro Mensual ($1/mes).
-          </p>
-          <p className="mt-auto pt-5 text-[11px] font-semibold text-slate-500">{accountingFoot}</p>
-        </article>
-
-        <article className="flex min-h-[220px] flex-col rounded-2xl border border-slate-200/90 bg-white p-6 text-slate-900 shadow-[0_10px_28px_-22px_rgba(15,23,42,0.35)]">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-500">Fondo de Aportaciones</p>
-              <strong className="mt-3 block break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-900 tabular-nums">
-                {initialContributionsValue}
-              </strong>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-4">
+            <p className="text-xs font-medium leading-relaxed text-muted-foreground">
+              Retenido de Ahorro Mensual ($1/mes).
+            </p>
+            <div className="mt-auto flex flex-wrap items-center gap-2">
+              <Badge tone="amber">$1/mes retenido</Badge>
+              <span className="text-[11px] font-semibold text-muted-foreground">{accountingFoot}</span>
             </div>
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-amber-100 bg-amber-50 text-amber-700">
+          </CardContent>
+        </Card>
+
+        <Card className="flex min-h-[220px] flex-col border-t-4 border-t-[var(--gold)]">
+          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+            <div className="min-w-0 space-y-1.5">
+              <CardDescription className="text-[11px] font-bold uppercase tracking-[0.09em]">
+                Fondo de Aportaciones
+              </CardDescription>
+              <CardTitle className="break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+                {initialContributionsValue}
+              </CardTitle>
+            </div>
+            <span
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-muted text-[var(--gold-dark)]"
+              aria-hidden="true"
+            >
               <HandCoins size={21} />
             </span>
-          </div>
-          <p className="mt-4 text-xs font-medium leading-relaxed text-slate-500">
-            Total de aportaciones iniciales de los socios.
-          </p>
-          <p className="mt-auto pt-5 text-[11px] font-semibold text-slate-500">{accountingFoot}</p>
-        </article>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-4">
+            <p className="text-xs font-medium leading-relaxed text-muted-foreground">
+              Total de aportaciones iniciales de los socios.
+            </p>
+            <div className="mt-auto flex flex-wrap items-center gap-2">
+              <Badge tone="gray">Aporte inicial</Badge>
+              <span className="text-[11px] font-semibold text-muted-foreground">{accountingFoot}</span>
+            </div>
+          </CardContent>
+        </Card>
       </section>
 
       <section className="dashboard-charts dashboard-charts-2" aria-label="Gráficos de ahorro">
-        <Card className="chart-card chart-evolution">
-          <CardHeader
+        <AgroCard className="chart-card chart-evolution">
+          <AgroCardHeader
             kicker="Flujo de ahorro"
             title="Evolución del saldo ahorrado"
             action={
@@ -282,10 +322,10 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
-        </Card>
+        </AgroCard>
 
-        <Card className="chart-card chart-accounts">
-          <CardHeader kicker="Distribución" title="Resumen de cuentas" />
+        <AgroCard className="chart-card chart-accounts">
+          <AgroCardHeader kicker="Distribución" title="Resumen de cuentas" />
           <div className="account-bars">
             {accounts.map((account, index) => {
               const share = displayTotal > 0 ? (account.balance / displayTotal) * 100 : 0
@@ -326,12 +366,12 @@ export default function DashboardPage() {
                   : 'Consulta las condiciones de cada cuenta de ahorro.'}
             </span>
           </div>
-        </Card>
+        </AgroCard>
       </section>
 
       <section aria-label="Movimientos recientes">
-        <Card className="table-card w-full">
-          <CardHeader
+        <AgroCard className="table-card w-full">
+          <AgroCardHeader
             kicker="Actividad reciente"
             title="Últimos movimientos"
             subtitle="Todo lo que entra y sale de las cuentas de ahorro, en un solo lugar."
@@ -408,7 +448,7 @@ export default function DashboardPage() {
               </div>
             </>
           )}
-        </Card>
+        </AgroCard>
       </section>
     </div>
   )

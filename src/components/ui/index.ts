@@ -1,5 +1,12 @@
 export { Button } from '@/components/ui/Button'
-export { Card, CardHeader } from '@/components/ui/Card'
+export {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/Card'
 export { Badge, StatusBadge } from '@/components/ui/Badge'
 export { DataTable } from '@/components/ui/DataTable'
 export type { Column } from '@/components/ui/DataTable'

@@ -59,6 +59,25 @@
   --radius-lg: 22px;
   --radius-xl: 28px;
 
+  /* Tokens globales de shadcn/ui alineados con la paleta institucional. */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --primary: var(--green);
+  --primary-foreground: #ffffff;
+  --secondary: var(--green-soft);
+  --secondary-foreground: var(--green-deep);
+  --accent: var(--green-soft);
+  --accent-foreground: var(--green-dark);
+  --muted: #f1f4f2;
+  --muted-foreground: var(--muted);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--green);
+  --radius: 12px;
+
   color-scheme: light;
 }
 
