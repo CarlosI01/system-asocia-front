@@ -16,6 +16,7 @@ import {
   Calculator,
   CheckCircle2,
   ChevronRight,
+  Coins,
   FileText,
   HandCoins,
   Landmark,
@@ -33,13 +34,10 @@ import {
   formatDate,
   formatTodayLong,
   money,
-  numberFormat,
   percent,
-  round2,
   signedMoney,
 } from '@/lib/agroFormat'
-import { useMemberSavingsHistory } from '@/features/members/hooks'
-import type { MemberSavingsHistoryMovement } from '@/features/members/api'
+import { useInicioSummary } from '@/features/dashboard/hooks'
 import {
   MOVEMENT_CLASS,
   MOVEMENT_LABEL,
@@ -67,33 +65,10 @@ function movementIcon(type: MovementType) {
   return <TrendingUp size={16} />
 }
 
-const HIDDEN_YIELD_TOKENS = ['profit', 'yield', 'interest', 'rendimiento', 'interes'] as const
-
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-}
-
-function isHiddenYieldMovement(movement: MemberSavingsHistoryMovement): boolean {
-  const type = normalizeSearchText(movement.type)
-  const description = normalizeSearchText(movement.description ?? '')
-  return HIDDEN_YIELD_TOKENS.some(
-    (token) => type.includes(token) || description.includes(token),
-  )
-}
-
-function isInitialContributionMovement(movement: MemberSavingsHistoryMovement): boolean {
-  const type = normalizeSearchText(movement.type)
-  return type === 'initial_contribution' || type === 'aporte inicial'
-}
-
 export default function DashboardPage() {
   const navigate = useNavigate()
   const { openDeposit, openWithdraw, openSimulator } = useFinanceUi()
   const {
-    memberId,
     accounts,
     movements,
     statementItems,
@@ -105,7 +80,8 @@ export default function DashboardPage() {
     canRequestLoan,
   } = useMember()
   const user = useAuthStore((state) => state.user)
-  const savingsHistory = useMemberSavingsHistory(memberId)
+  const inicioSummary = useInicioSummary()
+  const accounting = inicioSummary.data
 
   const [range, setRange] = useState<'6M' | '12M'>('12M')
 
@@ -133,48 +109,18 @@ export default function DashboardPage() {
     return { amount: last - first, pct: first > 0 ? ((last - first) / first) * 100 : null }
   }, [evolutionData])
 
-  const savingsBreakdown = useMemo(() => {
-    const visibleMovements = (savingsHistory.data?.movements ?? []).filter(
-      (movement) => !isHiddenYieldMovement(movement),
-    )
-    const soloAportaciones = round2(
-      visibleMovements
-        .filter(isInitialContributionMovement)
-        .reduce((sum, movement) => sum + (Number(movement.amount) || 0), 0),
-    )
-    const soloAhorro = round2(
-      visibleMovements
-        .filter((movement) => !isInitialContributionMovement(movement))
-        .reduce((sum, movement) => sum + (Number(movement.amount) || 0), 0),
-    )
-    return {
-      soloAhorro,
-      soloAportaciones,
-      ahorroTotal: round2(soloAhorro + soloAportaciones),
-    }
-  }, [savingsHistory.data])
-
-  const breakdownLoading = Boolean(memberId) && savingsHistory.isPending
-  const breakdownUnavailable =
-    !savingsHistory.data && (savingsHistory.isError || (!memberId && !savingsHistory.isPending))
-  const formatBreakdownValue = (value: number) =>
-    breakdownLoading ? '…' : breakdownUnavailable ? '—' : money(value)
-  const soloAhorroShare =
-    savingsBreakdown.ahorroTotal > 0
-      ? (savingsBreakdown.soloAhorro / savingsBreakdown.ahorroTotal) * 100
-      : 0
-  const soloAportacionesShare =
-    savingsBreakdown.ahorroTotal > 0
-      ? (savingsBreakdown.soloAportaciones / savingsBreakdown.ahorroTotal) * 100
-      : 0
-  const formatBreakdownPercent = (value: number) =>
-    breakdownLoading ? '…' : breakdownUnavailable ? '—' : percent(value, 0)
+  const accountingLoading = inicioSummary.isPending
+  const accountingUnavailable = inicioSummary.isError && !accounting
+  const formatAccountingValue = (value: string | undefined) =>
+    accountingLoading ? '…' : accountingUnavailable || value === undefined ? '—' : money(Number(value))
+  const formatAccountingCount = (value: number | undefined) =>
+    accountingLoading ? '…' : accountingUnavailable || value === undefined ? '—' : String(value)
+  const accountingFoot = accountingUnavailable
+    ? 'No se pudo cargar el resumen contable.'
+    : 'Actualizado desde la contabilidad real.'
 
   const recentMovements = useMemo(() => movements.slice(0, 6), [movements])
   const hasChartData = statementItems.length > 0 && evolutionData.some((point) => point.balance > 0)
-  const adminExpensesCollected = Number(savings?.adminFees?.collected ?? 0)
-  const adminExpensesAvailable = Number(savings?.adminFees?.available ?? 0)
-  const adminExpensesValue = !savings ? '…' : money(adminExpensesCollected)
 
   const dues = savings?.dues
   const tipText = !canManageSavings
@@ -216,56 +162,20 @@ export default function DashboardPage() {
       />
 
       <section className="kpi-grid" aria-label="Indicadores principales">
-        <article className="kpi-card kpi-emerald">
-          <div className="kpi-decor" aria-hidden="true" />
-          <div className="kpi-top">
-            <span className="kpi-label">Ahorro Total</span>
-            <span className="kpi-icon">
-              <Wallet size={20} />
-            </span>
-          </div>
-          <strong className="kpi-value">{formatBreakdownValue(savingsBreakdown.ahorroTotal)}</strong>
-          <span className="kpi-sub">Ahorro + Aportaciones</span>
-          <div className="kpi-foot">
-            <span className="kpi-foot-note">
-              {savingsHistory.data
-                ? `${numberFormat(savingsHistory.data.summary.movementsCount)} movimientos registrados`
-                : 'Historial de ahorros del socio'}
-            </span>
-          </div>
-        </article>
-
         <article className="kpi-card kpi-gold">
           <div className="kpi-top">
-            <span className="kpi-label">Solo Ahorro</span>
+            <span className="kpi-label">Ahorro Intocable</span>
             <span className="kpi-icon kpi-icon-dark">
               <PiggyBank size={20} />
             </span>
           </div>
-          <strong className="kpi-value">{formatBreakdownValue(savingsBreakdown.soloAhorro)}</strong>
-          <span className="kpi-sub">Ahorro Mensual · Reembolsable</span>
+          <strong className="kpi-value">{formatAccountingValue(accounting?.soloAhorroIntocable)}</strong>
+          <span className="kpi-sub">Solo Ahorro · Ahorro Mensual neto ($24/mes)</span>
           <div className="kpi-foot">
             <span className="kpi-trend kpi-trend-dark">
-              <TrendingUp size={14} /> {formatBreakdownPercent(soloAhorroShare)}
+              <CheckCircle2 size={14} /> {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
             </span>
-            <span className="kpi-foot-note">del ahorro total</span>
-          </div>
-        </article>
-
-        <article className="kpi-card kpi-orange">
-          <div className="kpi-top">
-            <span className="kpi-label">Solo Aportaciones</span>
-            <span className="kpi-icon kpi-icon-light">
-              <HandCoins size={20} />
-            </span>
-          </div>
-          <strong className="kpi-value">{formatBreakdownValue(savingsBreakdown.soloAportaciones)}</strong>
-          <span className="kpi-sub">Aporte Inicial · Único · No reembolsable</span>
-          <div className="kpi-foot">
-            <span className="kpi-trend kpi-trend-light">
-              <CheckCircle2 size={14} /> {formatBreakdownPercent(soloAportacionesShare)}
-            </span>
-            <span className="kpi-foot-note">del ahorro total</span>
+            <span className="kpi-foot-note">movimientos de ahorro mensual</span>
           </div>
         </article>
 
@@ -276,13 +186,60 @@ export default function DashboardPage() {
               <ReceiptText size={20} />
             </span>
           </div>
-          <strong className="kpi-value">{adminExpensesValue}</strong>
-          <span className="kpi-sub">Total acumulado recaudado</span>
+          <strong className="kpi-value">{formatAccountingValue(accounting?.gastosAdministrativos)}</strong>
+          <span className="kpi-sub">Retenido de Ahorro Mensual ($1/mes)</span>
           <div className="kpi-foot">
-            <span className="kpi-foot-note">
-              Saldo disponible: {money(adminExpensesAvailable)}
+            <span className="kpi-foot-note">{accountingFoot}</span>
+          </div>
+        </article>
+
+        <article className="kpi-card kpi-emerald">
+          <div className="kpi-decor" aria-hidden="true" />
+          <div className="kpi-top">
+            <span className="kpi-label">Fondo Disponible Créditos</span>
+            <span className="kpi-icon">
+              <HandCoins size={20} />
             </span>
           </div>
+          <strong className="kpi-value">{formatAccountingValue(accounting?.fondoDisponibleCreditos)}</strong>
+          <span className="kpi-sub">Aportes iniciales − desembolsos + capital recuperado</span>
+          <div className="kpi-foot">
+            <span className="kpi-foot-note">
+              Aportes {formatAccountingValue(accounting?.breakdown.aportesIniciales)} · Desembolsos{' '}
+              {formatAccountingValue(accounting?.breakdown.capitalDesembolsado)} · Capital recuperado{' '}
+              {formatAccountingValue(accounting?.breakdown.capitalRecuperado)}
+            </span>
+          </div>
+        </article>
+
+        <article className="kpi-card kpi-orange">
+          <div className="kpi-top">
+            <span className="kpi-label">Total con Intereses</span>
+            <span className="kpi-icon kpi-icon-light">
+              <TrendingUp size={20} />
+            </span>
+          </div>
+          <strong className="kpi-value">{formatAccountingValue(accounting?.totalConIntereses)}</strong>
+          <span className="kpi-sub">Capital + intereses pagados en créditos</span>
+          <div className="kpi-foot">
+            <span className="kpi-trend kpi-trend-light">
+              <CheckCircle2 size={14} /> {formatAccountingCount(accounting?.breakdown.pagosCredito)}
+            </span>
+            <span className="kpi-foot-note">pagos de crédito registrados</span>
+          </div>
+        </article>
+      </section>
+
+      <section aria-label="Intereses generados">
+        <article className="kpi-mini">
+          <span className="kpi-mini-icon" aria-hidden="true">
+            <Coins size={18} />
+          </span>
+          <div className="kpi-mini-copy">
+            <span>Intereses Generados</span>
+            <strong>{formatAccountingValue(accounting?.soloInteresesGenerados)}</strong>
+          </div>
+          <small>Solo intereses pagados de todos los créditos</small>
         </article>
       </section>
 

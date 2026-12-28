@@ -75,11 +75,35 @@ export type DashboardSummary = {
   }>
 }
 
+export type InicioSummary = {
+  generatedAt: string
+  /** Suma del ahorro neto de los movimientos de Ahorro Mensual. */
+  soloAhorroIntocable: string
+  /** Gasto administrativo retenido en los pagos de Ahorro Mensual. */
+  gastosAdministrativos: string
+  /** Aportes iniciales - capital desembolsado + capital recuperado. */
+  fondoDisponibleCreditos: string
+  /** Capital + intereses pagados en créditos. */
+  totalConIntereses: string
+  /** Intereses pagados de todos los créditos. */
+  soloInteresesGenerados: string
+  breakdown: {
+    aportesIniciales: string
+    capitalDesembolsado: string
+    capitalRecuperado: string
+    movimientosAhorroMensual: number
+    pagosCredito: number
+  }
+}
+
 export const dashboardApi = {
   summary(period: string | undefined, signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<DashboardSummary>>('/dashboard/summary', {
       query: { period },
       signal,
     })
+  },
+  inicioSummary(signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<InicioSummary>>('/dashboard/inicio', { signal })
   },
 }
