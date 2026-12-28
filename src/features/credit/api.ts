@@ -260,23 +260,6 @@ export type ManagementApplicationsResponse = {
   desembolsadas: CreditAdminApplication[]
 }
 
-export type CreditWindowChecklistDocument = {
-  documentType: CreditChecklistType
-  fileName: string
-  contentType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp'
-  contentBase64: string
-}
-
-export type ReceiveCreditWindowApplicationInput = {
-  memberId: string
-  productId: string
-  amount: string
-  termMonths: number
-  modalidadPago: 'CAPITAL_MAS_INTERES' | 'SOLO_INTERES'
-  purpose: string
-  checklist: CreditWindowChecklistDocument[]
-}
-
 export type PaymentExtensionRequest = {
   id: string
   loanId: string
@@ -445,18 +428,9 @@ export const creditApi = {
   policies(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CreditPolicy[]>>('/credit/policies', { signal })
   },
-  // --------- Flujo administrativo: Ventanilla → Comité → Gerencia ---------
+  // --------- Flujo administrativo: Comité → Gerencia ---------
   windowMembers(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CreditWindowMember[]>>('/credit/window/members', { signal })
-  },
-  windowApplications(params: { page: number; limit: number; status?: string }, signal?: AbortSignal) {
-    return apiClient.get<CreditListResponse<CreditAdminApplication>>('/credit/window/applications', {
-      query: params,
-      signal,
-    })
-  },
-  receiveWindowApplication(input: ReceiveCreditWindowApplicationInput) {
-    return apiClient.post<ApiEnvelope<CreditAdminApplicationDetail>>('/credit/window/applications', input)
   },
   committeeApplications(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CommitteeApplicationsResponse>>('/credit/committee/applications', { signal })

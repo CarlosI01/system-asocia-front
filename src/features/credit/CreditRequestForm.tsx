@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  AlertTriangle,
   Building2,
+  CheckCircle2,
   ClipboardList,
   CreditCard,
   Download,
@@ -14,23 +16,27 @@ import {
 } from 'lucide-react'
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardHeader,
   Field,
   FormGrid,
   Input,
+  LoadingState,
   Select,
   Textarea,
 } from '@/components/ui'
-import { useCreditWindowMembers } from '@/features/credit/hooks'
+import type { CreditSettings } from '@/features/credit/api'
+import { useCreditSettings, useCreditWindowMembers } from '@/features/credit/hooks'
 import {
   creditRequestPdfFileName,
   generateCreditRequestPdf,
   type CreditRequestValues,
 } from '@/features/credit/creditRequestPdf'
+import type { MemberDetail } from '@/features/members/api'
 import { useMemberDetail } from '@/features/members/hooks'
-import { todayIso } from '@/lib/format'
+import { money, number, statusLabel, todayIso } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 
@@ -167,6 +173,7 @@ function calculateAge(birthDate: string | null): string {
 
 export default function CreditRequestForm() {
   const membersQuery = useCreditWindowMembers()
+  const creditSettings = useCreditSettings()
   const [selectedMemberId, setSelectedMemberId] = useState('')
   const memberDetail = useMemberDetail(selectedMemberId || null)
   const prefilledMemberRef = useRef<string | null>(null)
@@ -446,6 +453,20 @@ export default function CreditRequestForm() {
           </Alert>
         ) : null}
       </SectionCard>
+
+      {selectedMemberId && memberDetail.isPending ? (
+        <Card>
+          <LoadingState label="Cargando datos del socio para el dictamen de viabilidad…" />
+        </Card>
+      ) : null}
+      {selectedMemberId && memberDetail.isError ? (
+        <Alert tone="error" title="No se pudieron cargar los datos del socio">
+          {getErrorMessage(memberDetail.error)}
+        </Alert>
+      ) : null}
+      {selectedMemberId && memberDetail.data ? (
+        <MemberViabilityCard detail={memberDetail.data} settings={creditSettings.data} />
+      ) : null}
 
       <SectionCard
         title="1. Datos del solicitante"
@@ -788,7 +809,6 @@ export default function CreditRequestForm() {
             />
           </Field>
         </FormGrid>
-
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {([1, 2, 3, 4] as const).map((index) => {
             const nameKey = `comite_${index}_nombre` as const
@@ -842,6 +862,224 @@ export default function CreditRequestForm() {
           </div>
         </div>
       </Card>
+    </div>
+  )
+}
+
+type MemberViability = {
+  viable: boolean
+  reasons: string[]
+  memberStatus: string
+  monthsAsMember: number
+  minMembershipMonths: number
+  savingsTotal: string
+  hasSavings: boolean
+  paidDues: string
+  expectedDues: string
+  pendingDues: number
+  overdueDues: number
+  activeLoans: number
+  activeOrApprovedLoans: number
+  overdueLoans: number
+  overdueInstallments: number
+}
+
+function evaluateMemberViability(
+  detail: MemberDetail,
+  settings: CreditSettings | undefined,
+): MemberViability {
+  const minMembershipMonths = settings?.minimumMembershipMonths ?? 6
+  const savings = detail.financial.savings
+  const loans = detail.financial.loans
+  const monthsAsMember = detail.membership.monthsAsMember
+  const savingsTotal = savings.balances.total
+  const savingsNumber = Number(savingsTotal)
+  const hasSavings = Number.isFinite(savingsNumber) && savingsNumber > 0
+  const reasons: string[] = []
+
+  if (detail.member.status !== 'active') {
+    reasons.push(
+      `Estado del socio: ${statusLabel(detail.member.status)}. Se requiere estado Activo para un crédito.`,
+    )
+  }
+  if (monthsAsMember < minMembershipMonths) {
+    reasons.push(
+      `Antigüedad insuficiente: ${monthsAsMember} de ${minMembershipMonths} meses requeridos en la Caja.`,
+    )
+  }
+  if (!hasSavings) {
+    reasons.push('No registra saldo de ahorro en la Caja.')
+  }
+  if (savings.overdueDues > 0) {
+    reasons.push(
+      `Registra ${savings.overdueDues} cuota(s) de aportación vencida(s) por ${money(savings.pendingAmount)}.`,
+    )
+  }
+  if (loans.overdue > 0 || loans.overdueInstallments > 0) {
+    reasons.push(
+      `Registra ${loans.overdue} crédito(s) vencido(s)${loans.overdueInstallments > 0 ? ` y ${loans.overdueInstallments} cuota(s) vencida(s)` : ''}.`,
+    )
+  }
+
+  return {
+    viable: reasons.length === 0,
+    reasons,
+    memberStatus: detail.member.status,
+    monthsAsMember,
+    minMembershipMonths,
+    savingsTotal,
+    hasSavings,
+    paidDues: savings.paidDues,
+    expectedDues: savings.expectedDues,
+    pendingDues: savings.pendingDues,
+    overdueDues: savings.overdueDues,
+    activeLoans: loans.active,
+    activeOrApprovedLoans: loans.activeOrApproved,
+    overdueLoans: loans.overdue,
+    overdueInstallments: loans.overdueInstallments,
+  }
+}
+
+function MemberViabilityCard({
+  detail,
+  settings,
+}: {
+  detail: MemberDetail
+  settings: CreditSettings | undefined
+}) {
+  const viability = evaluateMemberViability(detail, settings)
+  const { viable } = viability
+
+  return (
+    <Card
+      className={cn(
+        'border-2 shadow-sm',
+        viable ? 'border-[#2f855a] bg-[#f0fdf4]' : 'border-[#c53030] bg-[#fef2f2]',
+      )}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-black/10 px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className={cn(
+              'mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg',
+              viable ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#fee2e2] text-[#b91c1c]',
+            )}
+          >
+            {viable ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-slate-950">Dictamen de viabilidad del socio</h2>
+              <Badge
+                tone={viable ? 'green' : 'red'}
+                className="px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide"
+              >
+                {viable ? 'Viable' : 'No viable'}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs font-medium text-slate-700">
+              {detail.member.memberCode} · {detail.person.name}
+            </p>
+          </div>
+        </div>
+        <p className="text-[10.5px] font-medium text-slate-600">
+          Datos reales del expediente del socio
+        </p>
+      </div>
+
+      <div className="space-y-3 p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+          <ViabilityTile
+            label="Estado del socio"
+            value={statusLabel(viability.memberStatus)}
+            ok={viability.memberStatus === 'active'}
+          />
+          <ViabilityTile
+            label="Antigüedad en la Caja"
+            value={`${number(viability.monthsAsMember)} / ${number(viability.minMembershipMonths)} meses`}
+            ok={viability.monthsAsMember >= viability.minMembershipMonths}
+            hint={`Mínimo requerido: ${number(viability.minMembershipMonths)} meses`}
+          />
+          <ViabilityTile
+            label="Total de ahorro"
+            value={money(viability.savingsTotal)}
+            ok={viability.hasSavings}
+            hint="Certificados + ahorro + fondo voluntario"
+          />
+          <ViabilityTile
+            label="Aportes pagados"
+            value={`${money(viability.paidDues)} / ${money(viability.expectedDues)}`}
+            ok={viability.overdueDues === 0}
+            hint={`Pendientes: ${number(viability.pendingDues)} · Vencidas: ${number(viability.overdueDues)}`}
+          />
+          <ViabilityTile
+            label="Créditos activos"
+            value={number(viability.activeLoans)}
+            ok
+            hint={`Activos o aprobados: ${number(viability.activeOrApprovedLoans)}`}
+          />
+          <ViabilityTile
+            label="Créditos vencidos"
+            value={number(viability.overdueLoans)}
+            ok={viability.overdueLoans === 0 && viability.overdueInstallments === 0}
+            hint={
+              viability.overdueInstallments > 0
+                ? `${number(viability.overdueInstallments)} cuota(s) vencida(s)`
+                : 'Sin mora registrada'
+            }
+          />
+        </div>
+
+        {viability.reasons.length > 0 ? (
+          <div className="rounded-lg border border-[#c53030] bg-white p-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-[#8b1e1e]">
+              Motivos por los que el socio no es viable
+            </p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-medium text-slate-950">
+              {viability.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="rounded-lg border border-[#2f855a] bg-white px-3 py-2 text-xs font-semibold text-[#14532d]">
+            El socio es viable: está activo, cumple la antigüedad mínima, registra ahorro, sus
+            aportaciones están al día y no tiene créditos vencidos.
+          </p>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+function ViabilityTile({
+  label,
+  value,
+  ok,
+  hint,
+}: {
+  label: string
+  value: string
+  ok: boolean
+  hint?: string
+}) {
+  return (
+    <div
+      className={cn(
+        'rounded-lg border bg-white p-3',
+        ok ? 'border-[#9fd3b5]' : 'border-[#e7a3a0]',
+      )}
+    >
+      <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-600">{label}</p>
+      <p className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-950">
+        {ok ? (
+          <CheckCircle2 size={13} className="shrink-0 text-[#166534]" aria-hidden="true" />
+        ) : (
+          <AlertTriangle size={13} className="shrink-0 text-[#b91c1c]" aria-hidden="true" />
+        )}
+        <span>{value}</span>
+      </p>
+      {hint ? <p className="mt-0.5 text-[10.5px] font-medium text-slate-600">{hint}</p> : null}
     </div>
   )
 }

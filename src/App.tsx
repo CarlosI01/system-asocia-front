@@ -97,7 +97,7 @@ export default function App() {
                   </div>,
                 )}
               />
-              {/* Panel Administrativo · Módulo de Créditos: Ventanilla → Comité → Gerencia/Desembolso + Catálogo */}
+              {/* Panel Administrativo · Módulo de Créditos: Solicitud de crédito → Comité → Gerencia/Desembolso + Catálogo */}
               <Route
                 path="creditos"
                 element={section(

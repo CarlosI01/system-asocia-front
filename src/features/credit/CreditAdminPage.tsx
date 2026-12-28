@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   BadgeCheck,
   CalendarDays,
   CheckCircle2,
   Clock,
   FilePlus,
-  FileText,
   HandCoins,
   MessageCircle,
   Paperclip,
@@ -14,7 +13,6 @@ import {
   Power,
   Receipt,
   ScrollText,
-  Send,
   ShieldCheck,
   Users,
   Wallet,
@@ -54,24 +52,17 @@ import {
   useCreditApplicationAction,
   useCreditLoan,
   useCreditPolicies,
-  useCreditWindowApplications,
-  useCreditWindowMembers,
   useLoanSchedule,
   useManagementApplications,
   useManagementReview,
   useNominaCuotas,
-  useReceiveCreditWindowApplication,
   useSetCreditPolicyStatus,
   useUpdateCreditPolicy,
 } from '@/features/credit/hooks'
 import type {
   CreditAdminApplication,
-  CreditAdminApplicationDetail,
-  CreditApplicationDetail,
-  CreditChecklistType,
   CreditLoanSummary,
   CreditPolicy,
-  CreditWindowMember,
   LoanDetail,
   NominaCuota,
 } from '@/features/credit/api'
@@ -96,8 +87,8 @@ import {
 import { useAuthStore } from '@/stores/useAuthStore'
 import CreditRequestForm from '@/features/credit/CreditRequestForm'
 
-type AdminTab = 'solicitud' | 'ventanilla' | 'comite' | 'gerencia' | 'nomina' | 'catalogo'
-type DetailMode = 'ventanilla' | 'comite' | 'gerencia'
+type AdminTab = 'solicitud' | 'comite' | 'gerencia' | 'nomina' | 'catalogo'
+type DetailMode = 'comite' | 'gerencia'
 
 function installmentStatusLabel(status: string): string {
   switch (status) {
@@ -125,34 +116,6 @@ function installmentStatusTone(status: string): 'green' | 'red' | 'amber' | 'gra
 const MODALITY_OPTIONS = [
   { value: 'CAPITAL_MAS_INTERES', label: 'Capital + interés sobre saldo' },
   { value: 'SOLO_INTERES', label: 'Interés mensual (capital al final)' },
-] as const
-
-const CHECKLIST_DEFS: Array<{ type: CreditChecklistType; label: string; hint: string }> = [
-  {
-    type: 'solicitud_credito',
-    label: 'Solicitud firmada',
-    hint: 'Solicitud física firmada por el socio (PDF o imagen).',
-  },
-  {
-    type: 'cedula',
-    label: 'Copia de cédula',
-    hint: 'Copia legible de la cédula del socio (PDF o imagen).',
-  },
-  {
-    type: 'planilla_luz',
-    label: 'Planilla de luz',
-    hint: 'Planilla de servicio eléctrico (PDF o imagen).',
-  },
-]
-
-const WINDOW_STATUS_FILTERS = [
-  'recibida_comite',
-  'en_revision_gerencia',
-  'aprobada_gerencia',
-  'rechazada_comite',
-  'rechazada_gerencia',
-  'desembolsado',
-  'rejected',
 ] as const
 
 function modalityLabel(value: string | null | undefined): string {
@@ -189,7 +152,6 @@ function contextBadgeClass(value: string | null | undefined): string {
 }
 
 export default function CreditAdminPage() {
-  const canWindow = useAuthStore((state) => state.can('loans.window'))
   const canCommittee = useAuthStore((state) => state.can('loans.committee_approve'))
   const canManagement = useAuthStore((state) =>
     state.canAny(['loans.presidency_approve', 'loans.disburse']),
@@ -207,25 +169,22 @@ export default function CreditAdminPage() {
         icon: <FilePlus size={14} />,
       },
     ]
-    if (canWindow) {
-      items.push({ key: 'ventanilla', label: '1. Solicitudes (Ventanilla)', icon: <FileText size={14} /> })
-    }
     if (canCommittee) {
-      items.push({ key: 'comite', label: '2. Comité / Mesa de Crédito', icon: <Users size={14} /> })
+      items.push({ key: 'comite', label: 'Comité / Mesa de Crédito', icon: <Users size={14} /> })
     }
     if (canManagement) {
-      items.push({ key: 'gerencia', label: '3. Gerencia y Desembolso', icon: <HandCoins size={14} /> })
+      items.push({ key: 'gerencia', label: 'Gerencia y Desembolso', icon: <HandCoins size={14} /> })
     }
     if (canNomina) {
       items.push({ key: 'nomina', label: 'Nómina de cobros', icon: <Receipt size={14} /> })
     }
     if (canCatalog) {
-      items.push({ key: 'catalogo', label: '4. Catálogo de Créditos', icon: <ScrollText size={14} /> })
+      items.push({ key: 'catalogo', label: 'Catálogo de Créditos', icon: <ScrollText size={14} /> })
     }
     return items
-  }, [canWindow, canCommittee, canManagement, canNomina, canCatalog])
+  }, [canCommittee, canManagement, canNomina, canCatalog])
 
-  const [requestedTab, setRequestedTab] = useState<AdminTab>('ventanilla')
+  const [requestedTab, setRequestedTab] = useState<AdminTab>('solicitud')
   const activeTab = tabs.some((item) => item.key === requestedTab) ? requestedTab : tabs[0]?.key ?? null
 
   if (tabs.length === 0 || !activeTab) {
@@ -234,7 +193,7 @@ export default function CreditAdminPage() {
         <PageHeader
           eyebrow="Panel administrativo · Crédito y cartera"
           title="Créditos"
-          description="Módulo de créditos con separación de roles: Ventanilla, Comité, Gerencia/Desembolso y Catálogo."
+          description="Módulo de créditos con separación de roles: Comité, Gerencia/Desembolso, Nómina y Catálogo."
         />
         <Alert tone="warning" title="Sin permisos de crédito">
           Tu usuario no tiene permisos para gestionar el módulo de créditos.
@@ -248,7 +207,7 @@ export default function CreditAdminPage() {
       <PageHeader
         eyebrow="Panel administrativo · Crédito y cartera"
         title="Créditos"
-        description="Flujo separado por responsabilidad: Ventanilla recibe la solicitud física, Comité dictamina, Gerencia aprueba y contabilidad desembolsa. Catálogo dinámico de productos."
+        description="Solicitud de crédito oficial, Comité dictamina, Gerencia aprueba y contabilidad desembolsa. Catálogo dinámico de productos."
       />
 
       <Tabs
@@ -259,7 +218,6 @@ export default function CreditAdminPage() {
       />
 
       {activeTab === 'solicitud' ? <CreditRequestForm /> : null}
-      {activeTab === 'ventanilla' ? <WindowTab /> : null}
       {activeTab === 'comite' ? <CommitteeTab /> : null}
       {activeTab === 'gerencia' ? <ManagementTab /> : null}
       {activeTab === 'nomina' ? <NominaTab /> : null}
@@ -269,509 +227,7 @@ export default function CreditAdminPage() {
 }
 
 /* ======================================================================== */
-/* 1. Solicitudes — Ventanilla                                              */
-/* ======================================================================== */
-
-function WindowTab() {
-  const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [detailId, setDetailId] = useState<string | null>(null)
-  const [notice, setNotice] = useState('')
-  const applications = useCreditWindowApplications({
-    page,
-    limit: 20,
-    status: status || undefined,
-  })
-
-  const columns: Array<Column<CreditAdminApplication>> = [
-    {
-      key: 'code',
-      header: 'Solicitud',
-      cell: (row) => (
-        <div>
-          <p className="font-mono text-[11px] font-semibold">{row.applicationCode}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.product.name}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'member',
-      header: 'Socio',
-      cell: (row) => (
-        <div>
-          <p className="font-medium">{row.member.name}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.member.memberCode}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'amount',
-      header: 'Monto',
-      cell: (row) => <span className="tabular-nums">{money(row.amountRequested)}</span>,
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'term',
-      header: 'Plazo / Modalidad',
-      cell: (row) => (
-        <div>
-          <span>{row.termMonths} meses</span>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{modalityLabel(row.modalidadPago)}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Estado',
-      cell: (row) => <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>,
-    },
-    { key: 'date', header: 'Recibida', cell: (row) => dateOnly(row.createdAt) },
-    {
-      key: 'action',
-      header: '',
-      cell: (row) => (
-        <Button size="sm" variant="secondary" onClick={() => setDetailId(row.id)}>
-          Ver
-        </Button>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-  ]
-
-  return (
-    <div className="space-y-4">
-      <Alert tone="warning">
-        <div className="flex items-start gap-2">
-          <CalendarDays size={16} className="mt-0.5 shrink-0" />
-          <span>
-            <strong>Horario de recepción de solicitudes físicas: lunes a jueves.</strong> En ventanilla se
-            recibe la solicitud con la Solicitud firmada, Copia de cédula y Planilla de luz (PDF o imagen).
-            La solicitud nace en estado <strong>RECIBIDA_COMITE</strong> y pasa automáticamente al Comité.
-          </span>
-        </div>
-      </Alert>
-
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="toolbar-surface">
-          <Select
-            className="w-auto min-w-48"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value)
-              setPage(1)
-            }}
-            aria-label="Filtrar por estado"
-          >
-            <option value="">Todos los estados</option>
-            {WINDOW_STATUS_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </Select>
-          <Badge tone="gray">{applications.data?.meta.total ?? 0} solicitudes</Badge>
-        </div>
-        <Button icon={<Plus size={15} />} onClick={() => setDialogOpen(true)}>
-          Recibir solicitud
-        </Button>
-      </div>
-
-      <Card>
-        {applications.isError ? (
-          <ErrorState message={getErrorMessage(applications.error)} onRetry={() => applications.refetch()} />
-        ) : (
-          <>
-            <DataTable
-              columns={columns}
-              rows={applications.data?.data ?? []}
-              rowKey={(row) => row.id}
-              loading={applications.isPending}
-              emptyTitle="Sin solicitudes recibidas"
-              emptyDescription="Usa “Recibir solicitud” para registrar la primera solicitud física con su checklist documental."
-            />
-            <Pagination meta={applications.data?.meta} onChange={setPage} />
-          </>
-        )}
-      </Card>
-
-      {dialogOpen ? (
-        <WindowApplicationDialog
-          open={dialogOpen}
-          onClose={() => setDialogOpen(false)}
-          onCreated={(code) => {
-            setDialogOpen(false)
-            setNotice(`Solicitud ${code} recibida en ventanilla y remitida al Comité (estado RECIBIDA_COMITE).`)
-          }}
-        />
-      ) : null}
-
-      {detailId ? (
-        <ApplicationDetailModal
-          applicationId={detailId}
-          mode="ventanilla"
-          onClose={() => setDetailId(null)}
-        />
-      ) : null}
-    </div>
-  )
-}
-
-type UploadedWindowDocument = {
-  fileName: string
-  contentType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp'
-  contentBase64: string
-}
-
-function WindowApplicationDialog({
-  open,
-  onClose,
-  onCreated,
-}: {
-  open: boolean
-  onClose: () => void
-  onCreated: (applicationCode: string) => void
-}) {
-  const membersQuery = useCreditWindowMembers()
-  const policiesQuery = useCreditPolicies()
-  const mutation = useReceiveCreditWindowApplication()
-
-  const [memberId, setMemberId] = useState('')
-  const [productId, setProductId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [termMonths, setTermMonths] = useState('')
-  const [modality, setModality] = useState<'CAPITAL_MAS_INTERES' | 'SOLO_INTERES'>('CAPITAL_MAS_INTERES')
-  const [purpose, setPurpose] = useState('')
-  const [docs, setDocs] = useState<Partial<Record<CreditChecklistType, UploadedWindowDocument>>>({})
-  const [docErrors, setDocErrors] = useState<Partial<Record<CreditChecklistType, string>>>({})
-  const [formError, setFormError] = useState('')
-
-  const products = useMemo(
-    () => (policiesQuery.data ?? []).filter((policy) => policy.active),
-    [policiesQuery.data],
-  )
-  const members = (membersQuery.data ?? []) as CreditWindowMember[]
-  const selectedProduct = products.find((item) => item.id === productId) ?? null
-
-  useEffect(() => {
-    if (productId || products.length === 0) return
-    const first = products[0]!
-    setProductId(first.id)
-    setAmount(first.policy.minAmount)
-    setTermMonths(String(first.policy.minTermMonths))
-    setModality(first.policy.modalidadPago === 'SOLO_INTERES' ? 'SOLO_INTERES' : 'CAPITAL_MAS_INTERES')
-  }, [productId, products])
-
-  function selectProduct(nextId: string) {
-    setProductId(nextId)
-    const product = products.find((item) => item.id === nextId)
-    if (!product) return
-    setAmount(product.policy.minAmount)
-    setTermMonths(String(product.policy.minTermMonths))
-    setModality(product.policy.modalidadPago === 'SOLO_INTERES' ? 'SOLO_INTERES' : 'CAPITAL_MAS_INTERES')
-  }
-
-  function handleDocument(type: CreditChecklistType, file: File | undefined) {
-    setDocErrors((current) => ({ ...current, [type]: '' }))
-    if (!file) {
-      setDocs((current) => {
-        const next = { ...current }
-        delete next[type]
-        return next
-      })
-      return
-    }
-    if (file.size > 700 * 1024) {
-      setDocErrors((current) => ({
-        ...current,
-        [type]: 'El archivo supera 700 KB. Usa un PDF o imagen más liviano.',
-      }))
-      return
-    }
-    if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setDocErrors((current) => ({
-        ...current,
-        [type]: 'Formato no permitido. Usa PDF, JPG, PNG o WEBP.',
-      }))
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setDocs((current) => ({
-        ...current,
-        [type]: {
-          fileName: file.name,
-          contentType: file.type as UploadedWindowDocument['contentType'],
-          contentBase64: String(reader.result ?? ''),
-        },
-      }))
-    }
-    reader.readAsDataURL(file)
-  }
-
-  function submit() {
-    setFormError('')
-    if (!memberId) return setFormError('Selecciona un socio activo.')
-    if (!selectedProduct) return setFormError('Selecciona un producto del catálogo.')
-    const numericAmount = Number(amount)
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      return setFormError('Ingresa un monto solicitado válido (mayor a cero).')
-    }
-    if (!/^\d+(\.\d{1,2})?$/.test(amount.trim())) {
-      return setFormError('El monto debe tener hasta dos decimales.')
-    }
-    const minAmount = Number(selectedProduct.policy.minAmount)
-    if (numericAmount < minAmount) {
-      return setFormError(`El monto mínimo del producto es ${money(selectedProduct.policy.minAmount)}.`)
-    }
-    if (
-      selectedProduct.policy.maxAmount !== null &&
-      numericAmount > Number(selectedProduct.policy.maxAmount)
-    ) {
-      return setFormError(`El monto máximo del producto es ${money(selectedProduct.policy.maxAmount)}.`)
-    }
-    const numericTerm = Number(termMonths)
-    if (
-      !Number.isInteger(numericTerm) ||
-      numericTerm < selectedProduct.policy.minTermMonths ||
-      numericTerm > selectedProduct.policy.maxTermMonths
-    ) {
-      return setFormError(
-        `El plazo debe estar entre ${selectedProduct.policy.minTermMonths} y ${selectedProduct.policy.maxTermMonths} meses.`,
-      )
-    }
-    if (purpose.trim().length < 3) {
-      return setFormError('Describe el motivo o destino del crédito.')
-    }
-    for (const def of CHECKLIST_DEFS) {
-      if (!docs[def.type]) {
-        return setFormError(`Adjunta el documento obligatorio: ${def.label}.`)
-      }
-    }
-
-    mutation.mutate(
-      {
-        memberId,
-        productId: selectedProduct.id,
-        amount: numericAmount.toFixed(2),
-        termMonths: numericTerm,
-        modalidadPago: modality,
-        purpose: purpose.trim(),
-        checklist: CHECKLIST_DEFS.map((def) => ({
-          documentType: def.type,
-          ...docs[def.type]!,
-        })),
-      },
-      {
-        onSuccess: (response) => onCreated(response.data.applicationCode),
-        onError: (error) => setFormError(getErrorMessage(error)),
-      },
-    )
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Recibir solicitud en ventanilla"
-      description="Recepción de solicitudes físicas: lunes a jueves. La solicitud nace en estado RECIBIDA_COMITE."
-      size="lg"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
-            Cancelar
-          </Button>
-          <Button icon={<Send size={14} />} loading={mutation.isPending} onClick={submit}>
-            Recibir solicitud
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        {formError ? <Alert tone="error">{formError}</Alert> : null}
-        {membersQuery.isError ? (
-          <Alert tone="error">{getErrorMessage(membersQuery.error)}</Alert>
-        ) : null}
-        {policiesQuery.isError ? (
-          <Alert tone="error">{getErrorMessage(policiesQuery.error)}</Alert>
-        ) : null}
-
-        <FormGrid>
-          <Field label="Socio activo" required>
-            <Select
-              value={memberId}
-              onChange={(event) => setMemberId(event.target.value)}
-              disabled={membersQuery.isPending}
-            >
-              <option value="">
-                {membersQuery.isPending ? 'Cargando socios…' : 'Selecciona un socio…'}
-              </option>
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.memberCode} · {member.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Producto de crédito" required hint="Catálogo dinámico de productos activos.">
-            <Select
-              value={productId}
-              onChange={(event) => selectProduct(event.target.value)}
-              disabled={policiesQuery.isPending}
-            >
-              <option value="">
-                {policiesQuery.isPending ? 'Cargando catálogo…' : 'Selecciona un producto…'}
-              </option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name} · {product.code}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </FormGrid>
-
-        {selectedProduct ? (
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3 text-[11.5px] sm:grid-cols-4">
-            <div>
-              <p className="text-[10.5px] text-[var(--muted-foreground)]">Rango del producto</p>
-              <p className="mt-1 font-semibold tabular-nums">
-                {money(selectedProduct.policy.minAmount)} –{' '}
-                {selectedProduct.policy.maxAmount === null
-                  ? 'Sin límite'
-                  : money(selectedProduct.policy.maxAmount)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10.5px] text-[var(--muted-foreground)]">Plazo</p>
-              <p className="mt-1 font-semibold">
-                {selectedProduct.policy.minTermMonths === selectedProduct.policy.maxTermMonths
-                  ? `${selectedProduct.policy.minTermMonths} meses`
-                  : `${selectedProduct.policy.minTermMonths} – ${selectedProduct.policy.maxTermMonths} meses`}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10.5px] text-[var(--muted-foreground)]">Modalidad del producto</p>
-              <p className="mt-1 font-semibold">{modalityLabel(selectedProduct.policy.modalidadPago)}</p>
-            </div>
-            <div>
-              <p className="text-[10.5px] text-[var(--muted-foreground)]">Tasa anual</p>
-              <p className="mt-1 font-semibold">
-                {percent(selectedProduct.policy.interestRatePercent, 2)}
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        <FormGrid cols={3}>
-          <Field label="Monto solicitado (USD)" required>
-            <Input
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder="0.00"
-            />
-          </Field>
-          <Field label="Plazo (meses)" required hint="Precargado según el producto.">
-            <Input
-              type="number"
-              min={1}
-              value={termMonths}
-              onChange={(event) => setTermMonths(event.target.value)}
-            />
-          </Field>
-          <Field label="Modalidad de pago" required>
-            <Select
-              value={modality}
-              onChange={(event) =>
-                setModality(event.target.value as 'CAPITAL_MAS_INTERES' | 'SOLO_INTERES')
-              }
-            >
-              {MODALITY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </FormGrid>
-
-        <Field label="Motivo o destino del crédito" required>
-          <Textarea
-            rows={2}
-            value={purpose}
-            onChange={(event) => setPurpose(event.target.value)}
-            placeholder="Ej. Compra de insumos y semilla para cultivo de cacao"
-          />
-        </Field>
-
-        <div className="rounded-xl border border-[var(--border)] bg-white p-3">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                Checklist documental obligatorio
-              </p>
-              <p className="text-[11px] text-[var(--muted-foreground)]">
-                Solicitud firmada, Copia de cédula y Planilla de luz en PDF o imagen (máximo 700 KB cada uno).
-              </p>
-            </div>
-            <Badge tone={Object.keys(docs).length === 3 ? 'green' : 'amber'}>
-              {Object.values(docs).filter(Boolean).length}/3 cargados
-            </Badge>
-          </div>
-          <div className="space-y-2">
-            {CHECKLIST_DEFS.map((def) => {
-              const uploaded = docs[def.type]
-              const error = docErrors[def.type]
-              return (
-                <div
-                  key={def.type}
-                  className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 text-xs font-semibold">
-                        {uploaded ? (
-                          <CheckCircle2 size={14} className="text-[var(--primary)]" />
-                        ) : (
-                          <XCircle size={14} className="text-[#b7791f]" />
-                        )}
-                        {def.label}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                        {uploaded ? `Archivo listo: ${uploaded.fileName}` : def.hint}
-                      </p>
-                    </div>
-                    <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--foreground)] transition hover:border-[#cfd6d1] hover:bg-[#f5f7f5]">
-                      <Paperclip size={13} />
-                      {uploaded ? 'Cambiar archivo' : 'Adjuntar archivo'}
-                      <input
-                        type="file"
-                        className="hidden"
-                        accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-                        onChange={(event) => handleDocument(def.type, event.target.files?.[0])}
-                      />
-                    </label>
-                  </div>
-                  {error ? (
-                    <p className="mt-1.5 text-[11px] font-medium text-[var(--destructive)]">{error}</p>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
-/* ======================================================================== */
-/* 2. Comité / Mesa de Crédito                                              */
+/* Comité / Mesa de Crédito                                                 */
 /* ======================================================================== */
 
 function CommitteeTab() {
@@ -946,7 +402,7 @@ function CommitteeTab() {
               rows={pendientes}
               rowKey={(row) => row.id}
               emptyTitle="Sin solicitudes pendientes de Comité"
-              emptyDescription="Cuando Ventanilla reciba una solicitud física, aparecerá aquí en estado RECIBIDA_COMITE."
+              emptyDescription="Las solicitudes en estado RECIBIDA_COMITE aparecerán aquí para su dictamen."
             />
           </Card>
 
@@ -1314,7 +770,7 @@ function NominaTab() {
 }
 
 /* ======================================================================== */
-/* 3. Gerencia y Desembolso                                                 */
+/* Gerencia y Desembolso                                                    */
 /* ======================================================================== */
 
 function ManagementTab() {
@@ -2501,7 +1957,7 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
 }
 
 /* ======================================================================== */
-/* 4. Catálogo de Créditos                                                  */
+/* Catálogo de Créditos                                                     */
 /* ======================================================================== */
 
 function generateProductCode(name: string): string {
@@ -2561,7 +2017,7 @@ function CatalogTab() {
         <Card>
           <EmptyState
             title="Sin productos de crédito"
-            description="Crea el primer producto para habilitar la recepción de solicitudes en Ventanilla."
+            description="Crea el primer producto para habilitar las solicitudes de crédito."
             action={
               <Button
                 icon={<Plus size={15} />}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { creditApi, type ReceiveCreditWindowApplicationInput } from '@/features/credit/api'
+import { creditApi } from '@/features/credit/api'
 import { useQueryScope } from '@/lib/queryScope'
 import { newIdempotencyKey } from '@/lib/idempotency'
 
@@ -17,7 +17,6 @@ export const creditKeys = {
   receipts: (scope: string, id: string) => [...creditKeys.all(scope), 'receipts', id] as const,
   extensions: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'extensions', params] as const,
   windowMembers: (scope: string) => [...creditKeys.all(scope), 'window-members'] as const,
-  windowApplications: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'window-applications', params] as const,
   committeeApplications: (scope: string) => [...creditKeys.all(scope), 'committee-applications'] as const,
   managementApplications: (scope: string) => [...creditKeys.all(scope), 'management-applications'] as const,
 }
@@ -28,14 +27,6 @@ export function useCreditWindowMembers() {
     queryKey: creditKeys.windowMembers(scope),
     queryFn: ({ signal }) => creditApi.windowMembers(signal),
     select: (response) => response.data,
-  })
-}
-
-export function useCreditWindowApplications(params: { page: number; limit: number; status?: string }) {
-  const scope = useQueryScope()
-  return useQuery({
-    queryKey: creditKeys.windowApplications(scope, params),
-    queryFn: ({ signal }) => creditApi.windowApplications(params, signal),
   })
 }
 
@@ -54,14 +45,6 @@ export function useManagementApplications() {
     queryKey: creditKeys.managementApplications(scope),
     queryFn: ({ signal }) => creditApi.managementApplications(signal),
     select: (response) => response.data,
-  })
-}
-
-export function useReceiveCreditWindowApplication() {
-  const invalidate = useInvalidateCredit()
-  return useMutation({
-    mutationFn: (input: ReceiveCreditWindowApplicationInput) => creditApi.receiveWindowApplication(input),
-    onSuccess: invalidate,
   })
 }
 
