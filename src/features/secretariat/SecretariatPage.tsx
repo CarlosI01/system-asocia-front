@@ -243,7 +243,11 @@ function convocationDataFromMeeting(meeting: SecretariatMeeting): ConvocationShe
   }
 }
 
-function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: string) => void }) {
+export function MeetingsTab({
+  onTakeAttendance,
+}: {
+  onTakeAttendance?: (meetingId: string) => void
+}) {
   const canManage = useAuthStore((state) => state.canAny(['meetings.create', 'governance.manage']))
   const meetings = useSecretariatMeetings()
   const closeMeeting = useCloseSecretariatMeeting()
@@ -385,14 +389,16 @@ function MeetingsTab({ onTakeAttendance }: { onTakeAttendance: (meetingId: strin
                       >
                         Imprimir hoja de asistencia
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={<Users size={14} />}
-                        onClick={() => onTakeAttendance(meeting.id)}
-                      >
-                        Tomar asistencia
-                      </Button>
+                      {onTakeAttendance ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<Users size={14} />}
+                          onClick={() => onTakeAttendance(meeting.id)}
+                        >
+                          Tomar asistencia
+                        </Button>
+                      ) : null}
                       {canManage && meeting.estado !== 'CERRADA' && meeting.estado !== 'CANCELADA' ? (
                         <Button
                           variant="ghost"
@@ -1521,7 +1527,7 @@ function AttachmentInput({
   )
 }
 
-function PayFineModal({
+export function PayFineModal({
   fine,
   onClose,
   onSaved,

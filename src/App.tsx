@@ -18,6 +18,7 @@ const MembersPage = lazy(() => import('@/features/members/MembersPage'))
 const MemberDetailPage = lazy(() => import('@/features/members/MemberDetailPage'))
 const SecretariatPage = lazy(() => import('@/features/secretariat/SecretariatPage'))
 const CreditAdminPage = lazy(() => import('@/features/credit/CreditAdminPage'))
+const GerenciaPage = lazy(() => import('@/features/management/GerenciaPage'))
 
 function BrandLoader({ fullScreen = false }: { fullScreen?: boolean }) {
   return (
@@ -103,6 +104,16 @@ export default function App() {
                   'el módulo de créditos',
                   <div className="admin-legacy">
                     <CreditAdminPage />
+                  </div>,
+                )}
+              />
+              {/* Panel Administrativo · Módulo de Gerencia: Aprobaciones de Crédito, Convocatorias y Multas */}
+              <Route
+                path="gerencia"
+                element={section(
+                  'gerencia',
+                  <div className="admin-legacy">
+                    <GerenciaPage />
                   </div>,
                 )}
               />

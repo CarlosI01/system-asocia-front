@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowDownToLine,
   Bell,
+  Briefcase,
   CalendarDays,
   ChevronDown,
   ClipboardList,
@@ -52,6 +53,11 @@ const CREDIT_ADMIN_NAV_PERMISSIONS = [
   'loans.policy',
 ] as const
 
+const GERENCIA_NAV_PERMISSIONS = [
+  'loans.presidency_approve',
+  'loans.disburse',
+] as const
+
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrador general',
   treasurer: 'Tesorería',
@@ -97,6 +103,7 @@ function resolvePageTitle(pathname: string): string {
   if (pathname.startsWith('/prestamos')) return 'Préstamos / Crédito'
   if (pathname.startsWith('/secretaria')) return 'Secretaría'
   if (pathname.startsWith('/creditos')) return 'Créditos'
+  if (pathname.startsWith('/gerencia')) return 'Gerencia'
   if (pathname.startsWith('/reportes')) return 'Reportes'
   if (pathname.startsWith('/configuracion')) return 'Configuración'
   return 'Inicio'
@@ -145,6 +152,7 @@ function ShellLayout() {
   const roles = useAuthStore((state) => state.roles)
   const canViewMembers = useAuthStore((state) => state.canAny(['members.manage', 'members.read']))
   const canViewCreditAdmin = useAuthStore((state) => state.canAny(CREDIT_ADMIN_NAV_PERMISSIONS))
+  const canViewGerencia = useAuthStore((state) => state.canAny(GERENCIA_NAV_PERMISSIONS))
   const canViewSecretariat = useAuthStore((state) => state.canAny(SECRETARIAT_NAV_PERMISSIONS))
   const member = useMember()
 
@@ -152,6 +160,7 @@ function ShellLayout() {
     const items: NavItem[] = [{ to: '/', label: 'Inicio', icon: LayoutDashboard, end: true }]
     if (canViewMembers) items.push({ to: '/members', label: 'Socios', icon: Users })
     if (canViewCreditAdmin) items.push({ to: '/creditos', label: 'Créditos', icon: HandCoins })
+    if (canViewGerencia) items.push({ to: '/gerencia', label: 'Gerencia', icon: Briefcase })
     items.push(
       { to: '/depositos', label: 'Depósitos / Ahorros', icon: PiggyBank },
       { to: '/prestamos', label: 'Préstamos / Crédito', icon: Landmark },
@@ -164,7 +173,7 @@ function ShellLayout() {
       { to: '/configuracion', label: 'Configuración', icon: Settings },
     )
     return items
-  }, [canViewMembers, canViewCreditAdmin, canViewSecretariat])
+  }, [canViewMembers, canViewCreditAdmin, canViewGerencia, canViewSecretariat])
 
   const markReadMutation = useMutation({
     mutationFn: (notificationId: string) => apiClient.patch(`/notifications/${notificationId}/read`),

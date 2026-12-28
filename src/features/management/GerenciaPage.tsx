@@ -1,0 +1,969 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  BadgeCheck,
+  Banknote,
+  CalendarDays,
+  CheckCircle2,
+  Download,
+  FileText,
+  Scale,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  LoadingState,
+  Modal,
+  PageHeader,
+  Select,
+  StatCard,
+  Tabs,
+  Textarea,
+  type Column,
+} from '@/components/ui'
+import { useCreditApplication, useManagementApplications, useManagementReview } from '@/features/credit/hooks'
+import type { CreditAdminApplication, CreditApplicationDetail } from '@/features/credit/api'
+import {
+  creditRequestPdfFileName,
+  generateCreditRequestPdf,
+  type CreditRequestValues,
+} from '@/features/credit/creditRequestPdf'
+import { MeetingsTab, PayFineModal } from '@/features/secretariat/SecretariatPage'
+import { useSecretariatFines, useSecretariatMembers } from '@/features/secretariat/hooks'
+import type { SecretariatFine, SecretariatFineEstado } from '@/features/secretariat/api'
+import { dateOnly, dateTime, money, number, statusLabel, statusTone } from '@/lib/format'
+import { getErrorMessage } from '@/lib/forms'
+import { creditModalityLabel } from '@/lib/whatsapp'
+import { useAuthStore } from '@/stores/useAuthStore'
+
+type GerenciaTab = 'aprobaciones' | 'convocatorias' | 'multas'
+type Notice = { tone: 'success' | 'error'; message: string } | null
+type FineFilter = 'TODAS' | SecretariatFineEstado
+
+const tabs: Array<{ key: GerenciaTab; label: string; icon: ReactNode }> = [
+  { key: 'aprobaciones', label: 'Aprobaciones de Crédito', icon: <BadgeCheck size={14} /> },
+  { key: 'convocatorias', label: 'Convocatorias', icon: <CalendarDays size={14} /> },
+  { key: 'multas', label: 'Multas y Contabilidad', icon: <Scale size={14} /> },
+]
+
+const EMPTY_CREDIT_REQUEST_VALUES: CreditRequestValues = {
+  usuario_numero: '',
+  solicitud_numero: '',
+  tipo_credito: '',
+  fecha: '',
+
+  solicitante_nombre: '',
+  solicitante_cedula: '',
+  solicitante_edad: '',
+  solicitante_estado_civil: '',
+  solicitante_hijos: '',
+  solicitante_telefono: '',
+  solicitante_actividad: '',
+  solicitante_conyuge: '',
+  solicitante_actividad_conyuge: '',
+  solicitante_domicilio: '',
+
+  monto_solicitado: '',
+  plazo: '',
+  desembolso: '',
+  destino_credito: '',
+  institucion_financiera: '',
+  tipo_cuenta: '',
+  numero_cuenta: '',
+
+  forma_pago_prestamo: '',
+
+  garante_nombre: '',
+  garante_cedula: '',
+  garante_edad: '',
+  garante_estado_civil: '',
+  garante_hijos: '',
+  garante_telefono: '',
+  garante_actividad: '',
+  garante_conyuge: '',
+  garante_actividad_conyuge: '',
+  garante_domicilio: '',
+
+  prenda_propietario: '',
+  prenda_artefacto: '',
+  prenda_marca: '',
+  prenda_modelo: '',
+  prenda_serie: '',
+  prenda_valor: '',
+  prenda_modelo_2: '',
+
+  observaciones: '',
+  comite_observacion: '',
+  comite_1_nombre: '',
+  comite_1_cedula: '',
+  comite_2_nombre: '',
+  comite_2_cedula: '',
+  comite_3_nombre: '',
+  comite_3_cedula: '',
+  comite_4_nombre: '',
+  comite_4_cedula: '',
+}
+
+function creditApprovalStatusLabel(status: string): string {
+  if (status === 'en_revision_gerencia') return 'Aprobado por Comité · Pendiente Gerencia'
+  if (status === 'aprobada_gerencia') return 'Aprobada por Gerencia'
+  if (status === 'desembolsado') return 'Desembolsado'
+  return statusLabel(status)
+}
+
+function decisionResultLabel(decision: string): string {
+  return decision === 'approved' ? 'Aprobado' : decision === 'rejected' ? 'Rechazado' : decision
+}
+
+function fineAccountingLabel(estado: SecretariatFineEstado): string {
+  if (estado === 'PAGADA') return 'Pagada'
+  if (estado === 'EXONERADA') return 'Anulada'
+  return 'Pendiente'
+}
+
+function fineAccountingTone(estado: SecretariatFineEstado): 'green' | 'amber' | 'gray' {
+  if (estado === 'PAGADA') return 'green'
+  if (estado === 'EXONERADA') return 'gray'
+  return 'amber'
+}
+
+function buildCreditRequestValues(
+  application: CreditApplicationDetail,
+  committeeDecision: CreditApplicationDetail['decisions'][number] | null,
+): CreditRequestValues {
+  return {
+    ...EMPTY_CREDIT_REQUEST_VALUES,
+    usuario_numero: application.member.memberCode,
+    solicitud_numero: application.applicationCode,
+    tipo_credito: application.product.name,
+    fecha: dateOnly(application.submittedAt ?? application.createdAt),
+    solicitante_nombre: application.member.name,
+    solicitante_telefono: application.memberPhone ?? '',
+    monto_solicitado: application.amountRequested,
+    plazo: `${application.termMonths} meses`,
+    destino_credito: application.purpose,
+    forma_pago_prestamo:
+      application.modalidadPago === 'SOLO_INTERES'
+        ? 'intereses_mensuales'
+        : application.modalidadPago === 'CAPITAL_MAS_INTERES'
+          ? 'capital_mas_interes'
+          : '',
+    observaciones: application.publicObservations ?? '',
+    comite_observacion: committeeDecision?.reason ?? '',
+    comite_1_nombre: committeeDecision?.actorName ?? '',
+  }
+}
+
+async function downloadApplicationPdf(application: CreditApplicationDetail) {
+  const committeeDecision =
+    application.decisions.find((decision) => decision.stage === 'comite' || decision.stage === 'committee') ?? null
+  const values = buildCreditRequestValues(application, committeeDecision)
+  const bytes = await generateCreditRequestPdf(values)
+  const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = creditRequestPdfFileName(values)
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export default function GerenciaPage() {
+  const [tab, setTab] = useState<GerenciaTab>('aprobaciones')
+  const canViewCredit = useAuthStore((state) =>
+    state.canAny(['loans.presidency_approve', 'loans.disburse', 'loans.read']),
+  )
+  const canViewMeetings = useAuthStore((state) =>
+    state.canAny([
+      'governance.read',
+      'governance.manage',
+      'meetings.create',
+      'attendance.record',
+      'fines.read',
+      'fines.review',
+      'fines.approve',
+      'fines.collect',
+    ]),
+  )
+  const canViewFines = useAuthStore((state) =>
+    state.canAny([
+      'fines.read',
+      'fines.review',
+      'fines.approve',
+      'fines.collect',
+      'governance.read',
+      'governance.manage',
+    ]),
+  )
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Panel administrativo · Gerencia"
+        title="Gerencia"
+        description="Aprobación final de créditos dictaminados por el Comité/Mesa de Crédito, gestión de convocatorias y control contable de multas de socios."
+      />
+      <Tabs
+        items={tabs}
+        value={tab}
+        onChange={(key) => setTab(key as GerenciaTab)}
+        className="mb-4"
+      />
+
+      {tab === 'aprobaciones' ? (
+        canViewCredit ? (
+          <CreditApprovalsTab />
+        ) : (
+          <Alert tone="warning" title="Sin permisos de crédito">
+            Tu perfil no tiene permisos para consultar aprobaciones de crédito.
+          </Alert>
+        )
+      ) : null}
+
+      {tab === 'convocatorias' ? (
+        canViewMeetings ? (
+          <MeetingsTab />
+        ) : (
+          <Alert tone="warning" title="Sin permisos de convocatorias">
+            Tu perfil no tiene permisos para consultar o gestionar convocatorias.
+          </Alert>
+        )
+      ) : null}
+
+      {tab === 'multas' ? (
+        canViewFines ? (
+          <FinesAccountingTab />
+        ) : (
+          <Alert tone="warning" title="Sin permisos de multas">
+            Tu perfil no tiene permisos para consultar la contabilidad de multas.
+          </Alert>
+        )
+      ) : null}
+    </div>
+  )
+}
+
+function CreditApprovalsTab() {
+  const query = useManagementApplications()
+  const canApprove = useAuthStore((state) => state.can('loans.presidency_approve'))
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const enRevision = query.data?.enRevision ?? []
+  const aprobadas = query.data?.aprobadas ?? []
+  const desembolsadas = query.data?.desembolsadas ?? []
+  const historial = [...aprobadas, ...desembolsadas]
+
+  const columns: Array<Column<CreditAdminApplication>> = [
+    {
+      key: 'code',
+      header: 'Solicitud',
+      cell: (row) => (
+        <div>
+          <p className="font-mono text-[11px] font-semibold">{row.applicationCode}</p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">{row.product.name}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'member',
+      header: 'Socio',
+      cell: (row) => (
+        <div>
+          <p className="font-medium">{row.member.name}</p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">
+            {row.member.memberCode}
+            {row.memberPhone ? ` · ${row.memberPhone}` : ''}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'amount',
+      header: 'Monto',
+      cell: (row) => (
+        <div className="text-right">
+          <p className="font-semibold tabular-nums">{money(row.recommendedAmount ?? row.amountRequested)}</p>
+          {row.recommendedAmount && row.recommendedAmount !== row.amountRequested ? (
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              Solicitado: {money(row.amountRequested)}
+            </p>
+          ) : null}
+        </div>
+      ),
+      className: 'text-right',
+      headerClassName: 'text-right',
+    },
+    {
+      key: 'term',
+      header: 'Plazo / Destino',
+      cell: (row) => (
+        <div className="max-w-[250px]">
+          <p>{row.termMonths} meses</p>
+          <p className="line-clamp-2 text-[11px] text-[var(--muted-foreground)]">{row.purpose}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Estado',
+      cell: (row) => <Badge tone={statusTone(row.status)}>{creditApprovalStatusLabel(row.status)}</Badge>,
+    },
+    {
+      key: 'action',
+      header: '',
+      cell: (row) => (
+        <Button
+          size="sm"
+          variant={row.status === 'en_revision_gerencia' ? 'primary' : 'secondary'}
+          onClick={() => setDetailId(row.id)}
+        >
+          {row.status === 'en_revision_gerencia'
+            ? canApprove
+              ? 'Revisar y decidir'
+              : 'Ver detalle'
+            : 'Ver detalle'}
+        </Button>
+      ),
+      className: 'text-right',
+      headerClassName: 'text-right',
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      {notice ? <Alert tone={notice.tone}>{notice.message}</Alert> : null}
+
+      <Alert tone="info">
+        Esta bandeja muestra únicamente solicitudes que ya fueron aprobadas por la mesa/Comité de Crédito y
+        fueron remitidas a Gerencia. Las solicitudes pendientes de dictamen del Comité no aparecen aquí.
+      </Alert>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Pendientes de Gerencia"
+          value={number(enRevision.length)}
+          tone="blue"
+          icon={<ShieldCheck size={15} />}
+          hint="Aprobadas por Comité, esperan aprobación final"
+        />
+        <StatCard
+          label="Aprobadas por Gerencia"
+          value={number(aprobadas.length)}
+          tone="green"
+          icon={<BadgeCheck size={15} />}
+          hint="Pendientes de desembolso"
+        />
+        <StatCard
+          label="Desembolsadas"
+          value={number(desembolsadas.length)}
+          tone="violet"
+          icon={<CheckCircle2 size={15} />}
+          hint="Créditos ya formalizados"
+        />
+      </div>
+
+      {query.isError ? (
+        <ErrorState message={getErrorMessage(query.error)} onRetry={() => void query.refetch()} />
+      ) : query.isPending ? (
+        <Card>
+          <LoadingState label="Cargando aprobaciones de crédito…" />
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardHeader
+              title="Aprobaciones pendientes de Gerencia"
+              description="Solicitudes aprobadas por el Comité/Mesa de Crédito. Gerencia revisa el detalle y registra la aprobación final o el rechazo con su observación."
+              icon={<BadgeCheck size={16} />}
+              actions={<Badge tone="blue">{enRevision.length} pendientes</Badge>}
+            />
+            <DataTable
+              columns={columns}
+              rows={enRevision}
+              rowKey={(row) => row.id}
+              emptyTitle="Sin aprobaciones pendientes de Gerencia"
+              emptyDescription="Cuando el Comité/Mesa de Crédito apruebe una solicitud, aparecerá aquí para la decisión final de Gerencia."
+            />
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Historial de aprobaciones de Gerencia"
+              description="Solicitudes que ya cuentan con aprobación de Gerencia y están pendientes de desembolso o ya fueron desembolsadas."
+              icon={<FileText size={16} />}
+              actions={<Badge tone="gray">{historial.length} registros</Badge>}
+            />
+            <DataTable
+              columns={columns}
+              rows={historial}
+              rowKey={(row) => row.id}
+              emptyTitle="Sin historial de Gerencia"
+              emptyDescription="Las solicitudes aprobadas por Gerencia quedarán registradas aquí."
+            />
+          </Card>
+        </>
+      )}
+
+      {detailId ? (
+        <CreditApprovalDetailModal
+          applicationId={detailId}
+          onClose={() => setDetailId(null)}
+          onDecided={(message) => {
+            setDetailId(null)
+            setNotice({ tone: 'success', message })
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function CreditApprovalDetailModal({
+  applicationId,
+  onClose,
+  onDecided,
+}: {
+  applicationId: string
+  onClose: () => void
+  onDecided: (message: string) => void
+}) {
+  const detail = useCreditApplication(applicationId)
+  const managementReview = useManagementReview()
+  const canApprove = useAuthStore((state) => state.can('loans.presidency_approve'))
+  const [panel, setPanel] = useState<'approve' | 'reject' | null>(null)
+  const [generatingPdf, setGeneratingPdf] = useState(false)
+  const [pdfError, setPdfError] = useState('')
+
+  if (detail.isPending) {
+    return (
+      <Modal open onClose={onClose} title="Solicitud de crédito" size="xl" footer={<Button variant="secondary" onClick={onClose}>Cerrar</Button>}>
+        <LoadingState label="Cargando detalle de la solicitud…" />
+      </Modal>
+    )
+  }
+  if (detail.isError) {
+    return (
+      <Modal open onClose={onClose} title="Solicitud de crédito" size="xl" footer={<Button variant="secondary" onClick={onClose}>Cerrar</Button>}>
+        <ErrorState message={getErrorMessage(detail.error)} onRetry={() => void detail.refetch()} />
+      </Modal>
+    )
+  }
+  const application = detail.data
+  if (!application) return null
+
+  const committeeDecision =
+    application.decisions.find((decision) => decision.stage === 'comite' || decision.stage === 'committee') ?? null
+  const requested = Number(application.amountRequested)
+  const suggestedAmount =
+    application.recommendedAmount ?? committeeDecision?.amountApproved ?? application.amountRequested
+  const isPending = application.status === 'en_revision_gerencia'
+  const canDecide = isPending && canApprove
+  const disbursementLabel = application.loan
+    ? application.loan.disbursedOn
+      ? `Desembolsado el ${dateOnly(application.loan.disbursedOn)}`
+      : 'Pendiente de desembolso'
+    : 'Pendiente de desembolso'
+
+  async function handleDownloadPdf() {
+    setPdfError('')
+    setGeneratingPdf(true)
+    try {
+      await downloadApplicationPdf(application)
+    } catch (error) {
+      setPdfError(getErrorMessage(error))
+    } finally {
+      setGeneratingPdf(false)
+    }
+  }
+
+  async function submitReview(decision: 'approve' | 'reject', observation: string, amountApproved?: string) {
+    try {
+      await managementReview.mutateAsync({
+        applicationId,
+        input: {
+          decision,
+          observation: observation.trim(),
+          amountApproved:
+            decision === 'approve' && amountApproved?.trim() ? amountApproved.trim() : undefined,
+        },
+      })
+      onDecided(
+        decision === 'approve'
+          ? `Solicitud ${application.applicationCode} aprobada por Gerencia (APROBADA_GERENCIA).`
+          : `Solicitud ${application.applicationCode} rechazada por Gerencia (RECHAZADA_GERENCIA).`,
+      )
+    } catch {
+      // El error se muestra desde managementReview.error.
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${application.applicationCode} · ${creditApprovalStatusLabel(application.status)}`}
+      description={`${application.member.name} · ${application.member.memberCode} · ${application.product.name}`}
+      size="xl"
+      footer={
+        <Button variant="secondary" onClick={onClose} disabled={managementReview.isPending}>
+          Cerrar
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {managementReview.isError ? (
+          <Alert tone="error">{getErrorMessage(managementReview.error)}</Alert>
+        ) : null}
+        {pdfError ? <Alert tone="error">{pdfError}</Alert> : null}
+
+        <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
+          <DetailTile label="Socio" value={application.member.name} hint={`${application.member.memberCode}${application.memberPhone ? ` · ${application.memberPhone}` : ''}`} />
+          <DetailTile label="Producto" value={application.product.name} />
+          <DetailTile label="Monto solicitado" value={money(application.amountRequested)} />
+          <DetailTile label="Monto aprobado / recomendado" value={money(suggestedAmount)} />
+          <DetailTile label="Plazo" value={`${application.termMonths} meses`} />
+          <DetailTile label="Modalidad de pago" value={creditModalityLabel(application.modalidadPago)} />
+          <DetailTile label="Desembolso" value={disbursementLabel} />
+          <DetailTile label="Estado" value={<Badge tone={statusTone(application.status)}>{creditApprovalStatusLabel(application.status)}</Badge>} />
+        </div>
+
+        <div className="rounded-lg border border-[var(--border)] bg-white p-3">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+            Destino del crédito
+          </p>
+          <p className="mt-1 text-xs leading-relaxed">{application.purpose}</p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border)] bg-white p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Observación del Comité / Mesa de Crédito
+            </p>
+            {committeeDecision ? (
+              <Badge tone={committeeDecision.decision === 'approved' ? 'green' : 'red'}>
+                {decisionResultLabel(committeeDecision.decision)}
+              </Badge>
+            ) : (
+              <Badge tone="amber">Sin dictamen registrado</Badge>
+            )}
+          </div>
+          {committeeDecision ? (
+            <>
+              <p className="mt-2 text-xs leading-relaxed">{committeeDecision.reason}</p>
+              <p className="mt-1.5 text-[11px] text-[var(--muted-foreground)]">
+                {committeeDecision.actorName ?? 'Comité de Crédito'}
+                {committeeDecision.actorRole ? ` · ${committeeDecision.actorRole}` : ''}
+                {committeeDecision.decidedAt ? ` · ${dateTime(committeeDecision.decidedAt)}` : ''}
+                {committeeDecision.amountApproved ? ` · Monto: ${money(committeeDecision.amountApproved)}` : ''}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              No se encontró una observación registrada por el Comité para esta solicitud.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            icon={<Download size={14} />}
+            loading={generatingPdf}
+            onClick={() => void handleDownloadPdf()}
+          >
+            Descargar PDF oficial A4
+          </Button>
+          <span className="text-[11px] text-[var(--muted-foreground)]">
+            Genera la Solicitud de Crédito en formato oficial A4 con los datos disponibles del expediente.
+          </span>
+        </div>
+
+        {isPending ? (
+          canDecide ? (
+            panel === null ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  icon={<BadgeCheck size={14} />}
+                  onClick={() => {
+                    managementReview.reset()
+                    setPanel('approve')
+                  }}
+                >
+                  Aprobación final de Gerencia
+                </Button>
+                <Button
+                  variant="danger"
+                  icon={<XCircle size={14} />}
+                  onClick={() => {
+                    managementReview.reset()
+                    setPanel('reject')
+                  }}
+                >
+                  Rechazo / Observación
+                </Button>
+              </div>
+            ) : panel === 'approve' ? (
+              <GerenciaDecisionForm
+                title="Aprobación final de Gerencia"
+                description="La solicitud pasará a APROBADA_GERENCIA. Queda registrado el usuario, rol, fecha y observación de Gerencia."
+                confirmLabel="Aprobar en Gerencia"
+                decision="approve"
+                suggestedAmount={suggestedAmount}
+                defaultObservation="Aprobado por Gerencia."
+                loading={managementReview.isPending}
+                onCancel={() => setPanel(null)}
+                onSubmit={(observation, amountApproved) =>
+                  void submitReview('approve', observation, amountApproved)
+                }
+              />
+            ) : (
+              <GerenciaDecisionForm
+                title="Rechazo / Observación de Gerencia"
+                description="La solicitud pasará a RECHAZADA_GERENCIA. El motivo u observación es obligatorio y queda en la auditoría."
+                confirmLabel="Registrar rechazo"
+                decision="reject"
+                loading={managementReview.isPending}
+                onCancel={() => setPanel(null)}
+                onSubmit={(observation) => void submitReview('reject', observation)}
+              />
+            )
+          ) : (
+            <Alert tone="info" title="Solo lectura">
+              Tu perfil puede consultar la solicitud, pero la aprobación final o el rechazo requieren el permiso de
+              Gerencia (`loans.presidency_approve`).
+            </Alert>
+          )
+        ) : null}
+
+        {Number.isFinite(requested) && isPending && canDecide && panel === 'approve' ? (
+          <p className="text-[11px] text-[var(--muted-foreground)]">
+            El monto aprobado no puede superar el monto solicitado ({money(application.amountRequested)}).
+          </p>
+        ) : null}
+      </div>
+    </Modal>
+  )
+}
+
+function DetailTile({
+  label,
+  value,
+  hint,
+}: {
+  label: string
+  value: ReactNode
+  hint?: string
+}) {
+  return (
+    <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+      <p className="text-[10.5px] text-[var(--muted-foreground)]">{label}</p>
+      <div className="mt-1 text-xs font-semibold">{value}</div>
+      {hint ? <p className="mt-0.5 text-[10.5px] text-[var(--muted-foreground)]">{hint}</p> : null}
+    </div>
+  )
+}
+
+function GerenciaDecisionForm({
+  title,
+  description,
+  confirmLabel,
+  decision,
+  suggestedAmount,
+  defaultObservation,
+  loading,
+  onCancel,
+  onSubmit,
+}: {
+  title: string
+  description: string
+  confirmLabel: string
+  decision: 'approve' | 'reject'
+  suggestedAmount?: string
+  defaultObservation?: string
+  loading: boolean
+  onCancel: () => void
+  onSubmit: (observation: string, amountApproved?: string) => void
+}) {
+  const [observation, setObservation] = useState(defaultObservation ?? '')
+  const [amount, setAmount] = useState(suggestedAmount ?? '')
+  const [error, setError] = useState('')
+
+  function submit() {
+    setError('')
+    if (decision === 'reject' && observation.trim().length < 3) {
+      setError('Para rechazar debes registrar el motivo u observación (mínimo 3 caracteres).')
+      return
+    }
+    if (decision === 'approve') {
+      const amountText = amount.trim()
+      if (!/^\d+(\.\d{1,2})?$/.test(amountText) || Number(amountText) <= 0) {
+        setError('Ingresa un monto aprobado válido (mayor a cero, hasta dos decimales).')
+        return
+      }
+      onSubmit(observation, amountText)
+      return
+    }
+    onSubmit(observation)
+  }
+
+  return (
+    <div className="rounded-lg border border-[var(--border)] bg-white p-3">
+      <p className="text-xs font-semibold">{title}</p>
+      <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">{description}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {decision === 'approve' ? (
+          <Field label="Monto aprobado (USD)" required>
+            <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
+          </Field>
+        ) : null}
+        <Field
+          label={decision === 'approve' ? 'Observación de Gerencia' : 'Motivo / observación del rechazo'}
+          required={decision === 'reject'}
+          className={decision === 'approve' ? undefined : 'sm:col-span-2'}
+        >
+          <Textarea
+            rows={2}
+            value={observation}
+            onChange={(event) => setObservation(event.target.value)}
+            placeholder={
+              decision === 'reject'
+                ? 'Describe el motivo del rechazo o la observación de Gerencia…'
+                : 'Observación de la aprobación final…'
+            }
+          />
+        </Field>
+      </div>
+      {error ? <p className="mt-2 text-[11px] font-medium text-[var(--destructive)]">{error}</p> : null}
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="secondary" onClick={onCancel} disabled={loading}>
+          Cancelar
+        </Button>
+        <Button size="sm" variant={decision === 'reject' ? 'danger' : 'primary'} loading={loading} onClick={submit}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function FinesAccountingTab() {
+  const finesQuery = useSecretariatFines({ estado: 'TODAS' })
+  const membersQuery = useSecretariatMembers(undefined, true)
+  const canCollect = useAuthStore((state) =>
+    state.canAny(['fines.collect', 'fines.review', 'governance.manage']),
+  )
+  const [estadoFilter, setEstadoFilter] = useState<FineFilter>('TODAS')
+  const [payingFine, setPayingFine] = useState<SecretariatFine | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const fines = finesQuery.data ?? []
+  const membersById = useMemo(
+    () => new Map((membersQuery.data ?? []).map((member) => [member.id, member])),
+    [membersQuery.data],
+  )
+
+  const totals = useMemo(() => {
+    let generated = 0
+    let collected = 0
+    let pending = 0
+    let paidCount = 0
+    let pendingCount = 0
+    for (const fine of fines) {
+      generated += Number(fine.monto || 0)
+      collected += Number(fine.montoPagado || 0)
+      if (fine.estado === 'PAGADA') paidCount += 1
+      if (fine.estado === 'PENDIENTE') {
+        pendingCount += 1
+        pending += Number(fine.saldoPendiente || 0)
+      }
+    }
+    return { generated, collected, pending, paidCount, pendingCount }
+  }, [fines])
+
+  const filteredFines = useMemo(
+    () => (estadoFilter === 'TODAS' ? fines : fines.filter((fine) => fine.estado === estadoFilter)),
+    [fines, estadoFilter],
+  )
+
+  const columns: Array<Column<SecretariatFine>> = [
+    {
+      key: 'member',
+      header: 'Socio',
+      cell: (fine) => {
+        const member = membersById.get(fine.memberId)
+        const identity = member?.identityNumber
+        return (
+          <div>
+            <p className="font-medium text-[var(--foreground)]">{fine.memberName}</p>
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              {identity ? `${member?.identityTypeLabel ?? 'Cédula'} ${identity} · ` : ''}
+              {fine.memberCode}
+            </p>
+          </div>
+        )
+      },
+    },
+    {
+      key: 'reason',
+      header: 'Motivo',
+      cell: (fine) => (
+        <div className="max-w-[280px]">
+          <p className="text-[12px] leading-snug">{fine.concepto}</p>
+          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">{fine.meetingTitle}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'date',
+      header: 'Fecha',
+      cell: (fine) => (fine.fechaGeneracion ? dateOnly(fine.fechaGeneracion) : '—'),
+    },
+    {
+      key: 'amount',
+      header: 'Monto',
+      cell: (fine) => (
+        <div className="text-right">
+          <p className="font-semibold tabular-nums">{money(fine.monto)}</p>
+          {fine.estado === 'PENDIENTE' && Number(fine.montoPagado) > 0 ? (
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              Pagado {money(fine.montoPagado)} · Saldo {money(fine.saldoPendiente)}
+            </p>
+          ) : null}
+        </div>
+      ),
+      className: 'text-right',
+      headerClassName: 'text-right',
+    },
+    {
+      key: 'status',
+      header: 'Estado',
+      cell: (fine) => <Badge tone={fineAccountingTone(fine.estado)}>{fineAccountingLabel(fine.estado)}</Badge>,
+    },
+    {
+      key: 'action',
+      header: 'Acción',
+      cell: (fine) => {
+        if (fine.estado !== 'PENDIENTE') {
+          return <span className="text-[11px] text-[var(--muted-foreground)]">—</span>
+        }
+        if (!canCollect) {
+          return <span className="text-[11px] text-[var(--muted-foreground)]">Solo lectura</span>
+        }
+        return (
+          <Button
+            size="sm"
+            icon={<Banknote size={14} />}
+            onClick={() => {
+              setNotice(null)
+              setPayingFine(fine)
+            }}
+          >
+            Registrar cobro
+          </Button>
+        )
+      },
+      className: 'text-right',
+      headerClassName: 'text-right',
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      {notice ? <Alert tone={notice.tone}>{notice.message}</Alert> : null}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Total Multas Generadas"
+          value={money(totals.generated.toFixed(2))}
+          tone="blue"
+          icon={<Scale size={15} />}
+          hint={`${number(fines.length)} multa(s) registradas en el sistema`}
+        />
+        <StatCard
+          label="Total Recaudado (Pagadas)"
+          value={money(totals.collected.toFixed(2))}
+          tone="green"
+          icon={<CheckCircle2 size={15} />}
+          hint={`${number(totals.paidCount)} multa(s) pagada(s)`}
+        />
+        <StatCard
+          label="Pendiente por Cobrar"
+          value={money(totals.pending.toFixed(2))}
+          tone="amber"
+          icon={<Banknote size={15} />}
+          hint={`${number(totals.pendingCount)} multa(s) pendiente(s)`}
+        />
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Control contable de multas"
+          description={`${filteredFines.length} multa(s) según el filtro seleccionado. Los pagos registrados actualizan los totales contables en tiempo real.`}
+          icon={<Scale size={16} />}
+          actions={
+            <Badge tone={estadoFilter === 'TODAS' ? 'gray' : 'blue'}>
+              {estadoFilter === 'TODAS' ? 'Todos los estados' : fineAccountingLabel(estadoFilter)}
+            </Badge>
+          }
+        />
+        <div className="flex flex-wrap items-end gap-3 border-b border-[var(--border)] px-5 py-4">
+          <Field label="Filtrar por estado" className="w-full sm:w-56">
+            <Select
+              value={estadoFilter}
+              onChange={(event) => setEstadoFilter(event.target.value as FineFilter)}
+              aria-label="Filtrar multas por estado"
+            >
+              <option value="TODAS">Todos los estados</option>
+              <option value="PENDIENTE">Pendiente</option>
+              <option value="PAGADA">Pagada</option>
+              <option value="EXONERADA">Anulada</option>
+            </Select>
+          </Field>
+        </div>
+
+        {finesQuery.isError ? (
+          <ErrorState message={getErrorMessage(finesQuery.error)} onRetry={() => void finesQuery.refetch()} />
+        ) : finesQuery.isPending ? (
+          <LoadingState label="Cargando contabilidad de multas…" />
+        ) : filteredFines.length === 0 ? (
+          <EmptyState
+            title="Sin multas para mostrar"
+            description="Las multas se generan automáticamente al registrar una Falta injustificada en Secretaría. Cambia el filtro si buscas una multa existente."
+            icon={<Scale size={18} />}
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            rows={filteredFines}
+            rowKey={(fine) => fine.id}
+            emptyTitle="Sin multas para mostrar"
+            tableClassName="min-w-[900px]"
+          />
+        )}
+      </Card>
+
+      {payingFine ? (
+        <PayFineModal
+          fine={payingFine}
+          onClose={() => setPayingFine(null)}
+          onSaved={(message) => {
+            setPayingFine(null)
+            setNotice({ tone: 'success', message })
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
