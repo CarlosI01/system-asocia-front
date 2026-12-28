@@ -27,8 +27,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui'
-import type { CreditSettings } from '@/features/credit/api'
-import { useCreditSettings, useCreditWindowMembers } from '@/features/credit/hooks'
+import { useCreditWindowMembers } from '@/features/credit/hooks'
 import {
   creditRequestPdfFileName,
   generateCreditRequestPdf,
@@ -36,7 +35,7 @@ import {
 } from '@/features/credit/creditRequestPdf'
 import type { MemberDetail } from '@/features/members/api'
 import { useMemberDetail } from '@/features/members/hooks'
-import { money, number, statusLabel, todayIso } from '@/lib/format'
+import { dateOnly, money, number, statusLabel, todayIso } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 
@@ -173,7 +172,6 @@ function calculateAge(birthDate: string | null): string {
 
 export default function CreditRequestForm() {
   const membersQuery = useCreditWindowMembers()
-  const creditSettings = useCreditSettings()
   const [selectedMemberId, setSelectedMemberId] = useState('')
   const memberDetail = useMemberDetail(selectedMemberId || null)
   const prefilledMemberRef = useRef<string | null>(null)
@@ -465,7 +463,7 @@ export default function CreditRequestForm() {
         </Alert>
       ) : null}
       {selectedMemberId && memberDetail.data ? (
-        <MemberViabilityCard detail={memberDetail.data} settings={creditSettings.data} />
+        <MemberViabilityCard detail={memberDetail.data} />
       ) : null}
 
       <SectionCard
@@ -866,10 +864,22 @@ export default function CreditRequestForm() {
   )
 }
 
+const MIN_MEMBERSHIP_MONTHS = 3
+
+function fullMonthsSince(joinedOn: string, reference = new Date()): number | null {
+  const [year, month, day] = dateOnly(joinedOn).split('-').map(Number)
+  if (!year || !month || !day) return null
+
+  let months = (reference.getUTCFullYear() - year) * 12 + (reference.getUTCMonth() + 1 - month)
+  if (reference.getUTCDate() < day) months -= 1
+  return Math.max(months, 0)
+}
+
 type MemberViability = {
   viable: boolean
   reasons: string[]
   memberStatus: string
+  joinedOn: string
   monthsAsMember: number
   minMembershipMonths: number
   savingsTotal: string
@@ -884,14 +894,12 @@ type MemberViability = {
   overdueInstallments: number
 }
 
-function evaluateMemberViability(
-  detail: MemberDetail,
-  settings: CreditSettings | undefined,
-): MemberViability {
-  const minMembershipMonths = settings?.minimumMembershipMonths ?? 6
+function evaluateMemberViability(detail: MemberDetail): MemberViability {
+  const minMembershipMonths = MIN_MEMBERSHIP_MONTHS
   const savings = detail.financial.savings
   const loans = detail.financial.loans
-  const monthsAsMember = detail.membership.monthsAsMember
+  const monthsFromJoinedOn = fullMonthsSince(detail.member.joinedOn)
+  const monthsAsMember = monthsFromJoinedOn ?? detail.membership.monthsAsMember
   const savingsTotal = savings.balances.total
   const savingsNumber = Number(savingsTotal)
   const hasSavings = Number.isFinite(savingsNumber) && savingsNumber > 0
@@ -904,7 +912,7 @@ function evaluateMemberViability(
   }
   if (monthsAsMember < minMembershipMonths) {
     reasons.push(
-      `Antigüedad insuficiente: ${monthsAsMember} de ${minMembershipMonths} meses requeridos en la Caja.`,
+      `Antigüedad insuficiente: tiene ${monthsAsMember} ${monthsAsMember === 1 ? 'mes' : 'meses'}, se requieren ${minMembershipMonths} meses.`,
     )
   }
   if (!hasSavings) {
@@ -925,6 +933,7 @@ function evaluateMemberViability(
     viable: reasons.length === 0,
     reasons,
     memberStatus: detail.member.status,
+    joinedOn: detail.member.joinedOn,
     monthsAsMember,
     minMembershipMonths,
     savingsTotal,
@@ -940,14 +949,8 @@ function evaluateMemberViability(
   }
 }
 
-function MemberViabilityCard({
-  detail,
-  settings,
-}: {
-  detail: MemberDetail
-  settings: CreditSettings | undefined
-}) {
-  const viability = evaluateMemberViability(detail, settings)
+function MemberViabilityCard({ detail }: { detail: MemberDetail }) {
+  const viability = evaluateMemberViability(detail)
   const { viable } = viability
 
   return (
@@ -998,7 +1001,7 @@ function MemberViabilityCard({
             label="Antigüedad en la Caja"
             value={`${number(viability.monthsAsMember)} / ${number(viability.minMembershipMonths)} meses`}
             ok={viability.monthsAsMember >= viability.minMembershipMonths}
-            hint={`Mínimo requerido: ${number(viability.minMembershipMonths)} meses`}
+            hint={`Ingreso: ${dateOnly(viability.joinedOn)} · Mínimo: ${number(viability.minMembershipMonths)} meses`}
           />
           <ViabilityTile
             label="Total de ahorro"
