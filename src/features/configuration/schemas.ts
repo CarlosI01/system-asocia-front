@@ -50,6 +50,13 @@ export const institutionalConfigurationSchema = configurationSchema.extend({
     .int('Usa un año de 4 dígitos.')
     .min(2000, 'Año inválido.')
     .max(2100, 'Año inválido.'),
+  tasaInteresCreditoMensual: z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}(\.\d{1,4})?$/, 'Usa un porcentaje positivo con hasta 4 decimales.')
+    .refine((value) => Number(value) >= 0 && Number(value) <= 100, {
+      message: 'La tasa mensual debe estar entre 0% y 100%.',
+    }),
   planillaLuzObligatoria: z.boolean(),
   textoAutorizacionCaja: z
     .string()

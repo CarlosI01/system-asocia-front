@@ -42,6 +42,7 @@ import {
 import { useFinanceUi } from '@/context/FinanceUi'
 import { useMember } from '@/context/MemberContext'
 import { formatDate, formatDateLong, money, parseAmount, round2, toDateInput } from '@/lib/agroFormat'
+import { ratePercent } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import { newIdempotencyKey } from '@/lib/idempotency'
 import { creditApi } from '@/features/credit/api'
@@ -161,6 +162,7 @@ export default function LoansPage() {
     canCollectLoans,
     canRequestLoan,
     isStaff,
+    configuration,
     invalidateAll,
   } = useMember()
 
@@ -194,6 +196,15 @@ export default function LoansPage() {
   const minAmount = Number(policySnapshot?.minAmount ?? 0)
   const maxAmount = Number(policySnapshot?.maxAmount ?? 0)
   const policyRate = Number(policySnapshot?.interestRatePercent ?? 0)
+  const configuredCreditRate = Number(configuration?.tasaInteresCreditoMensual ?? NaN)
+  const hasConfiguredCreditRate = Number.isFinite(configuredCreditRate) && configuredCreditRate >= 0
+  // Los créditos nuevos usan la tasa mensual vigente de Configuraciones; si aún
+  // no está disponible, se conserva la tasa de la política como referencia.
+  const effectiveRate = hasConfiguredCreditRate ? configuredCreditRate : policyRate
+  const effectiveRatePeriod = hasConfiguredCreditRate
+    ? 'monthly'
+    : policySnapshot?.interestRatePeriod ?? 'annual'
+  const effectiveRateLabel = `${ratePercent(effectiveRate)} ${effectiveRatePeriod === 'monthly' ? 'mensual' : 'anual'}`
   const termOptions = useMemo(
     () => buildTermOptions(policySnapshot?.minTermMonths ?? 6, policySnapshot?.maxTermMonths ?? 24),
     [policySnapshot?.minTermMonths, policySnapshot?.maxTermMonths],
@@ -208,8 +219,8 @@ export default function LoansPage() {
   const simNumeric = Math.min(maxAmount > 0 ? maxAmount : Infinity, Math.max(0, parseAmount(simAmount)))
   const simPreview = loanPreview(
     simNumeric,
-    policyRate,
-    policySnapshot?.interestRatePeriod,
+    effectiveRate,
+    effectiveRatePeriod,
     simTerm,
     policySnapshot?.modalidadPago,
   )
@@ -391,12 +402,12 @@ export default function LoansPage() {
     if (!value || value <= 0) return 0
     return loanPreview(
       value,
-      policyRate,
-      policySnapshot?.interestRatePeriod,
+      effectiveRate,
+      effectiveRatePeriod,
       Number(requestTerm) || 12,
       policySnapshot?.modalidadPago,
     ).firstPayment
-  }, [requestAmount, requestTerm, policyRate, policySnapshot?.interestRatePeriod, policySnapshot?.modalidadPago])
+  }, [requestAmount, requestTerm, effectiveRate, effectiveRatePeriod, policySnapshot?.modalidadPago])
 
   const payValue = parseAmount(payAmount)
   const remainingAfterPay = Math.max(0, round2(totalOutstanding - (Number.isFinite(payValue) ? payValue : 0)))
@@ -424,7 +435,7 @@ export default function LoansPage() {
     ? `Crédito de ${memberName}. Consulta el cronograma real, registra pagos y evalúa nuevas solicitudes.`
     : 'Conoce el estado de tu crédito, revisa tu cronograma y simula el impulso que necesitas para seguir creciendo.'
   const scheduleSubtitle = mainLoan
-    ? `Socio: ${memberName}${memberCode ? ` (${memberCode})` : ''} · ${modalityLabel(mainLoan.modalidadPago)} · Tasa ${Number(mainLoan.interestRatePercent).toFixed(2)}% ${mainLoan.ratePeriod === 'monthly' ? 'mensual' : 'anual'} · ${mainLoan.termMonths} cuotas · ${mainLoan.paymentFrequencyMonths === 1 ? 'pago mensual' : `cada ${mainLoan.paymentFrequencyMonths} meses`}.`
+    ? `Socio: ${memberName}${memberCode ? ` (${memberCode})` : ''} · Tasa: ${ratePercent(mainLoan.tasaInteresAplicada)} mensual · ${modalityLabel(mainLoan.modalidadPago)} · ${mainLoan.termMonths} cuotas · ${mainLoan.paymentFrequencyMonths === 1 ? 'pago mensual' : `cada ${mainLoan.paymentFrequencyMonths} meses`}.`
     : 'Aquí verás las cuotas reales cuando tengas un crédito activo.'
 
   const headerRequest = () => openRequestModal(String(simNumeric || minAmount || 300), simTerm)
@@ -539,8 +550,8 @@ export default function LoansPage() {
                   <span className="loan-metric-icon tone-orange">
                     <Percent size={17} />
                   </span>
-                  <span>Tasa anual</span>
-                  <b>{Number(mainLoan.interestRatePercent).toFixed(2)}%</b>
+                  <span>Tasa mensual</span>
+                  <b>{ratePercent(mainLoan.tasaInteresAplicada)}</b>
                 </div>
                 <div className="loan-metric">
                   <span className="loan-metric-icon tone-gold">
@@ -563,7 +574,8 @@ export default function LoansPage() {
                   <CalendarDays size={14} /> Desembolsado el {formatDate(mainLoan.disbursedOn ?? mainLoan.createdAt)}
                 </span>
                 <span>
-                  <ShieldCheck size={14} /> {mainLoan.fund?.name ?? 'Fondo de Crédito'} · {modalityLabel(mainLoan.modalidadPago)}
+                  <ShieldCheck size={14} /> {mainLoan.fund?.name ?? 'Fondo de Crédito'} ·{' '}
+                  {modalityLabel(mainLoan.modalidadPago)} · Tasa {ratePercent(mainLoan.tasaInteresAplicada)} mensual
                 </span>
               </div>
 
@@ -962,7 +974,7 @@ export default function LoansPage() {
             ) : null}
             <p className="sim-note">
               {policy
-                ? `Tasa referencial ${policyRate.toFixed(2)}% anual · Monto de ${money(minAmount)} a ${money(maxAmount)} · Plazos de ${policySnapshot?.minTermMonths} a ${policySnapshot?.maxTermMonths} meses. La simulación es informativa.`
+                ? `Tasa vigente ${effectiveRateLabel} · Monto de ${money(minAmount)} a ${money(maxAmount)} · Plazos de ${policySnapshot?.minTermMonths} a ${policySnapshot?.maxTermMonths} meses. La simulación es informativa.`
                 : 'Cuando la Caja publique una política de crédito activa podrás simular tu cuota aquí.'}
             </p>
           </div>
@@ -1157,7 +1169,7 @@ export default function LoansPage() {
 
           {policy ? (
             <p className="request-policy-note">
-              <strong>{policy.name}</strong> · Monto de {money(minAmount)} a {money(maxAmount)} · Tasa {policyRate.toFixed(2)}% anual · Plazo de {policySnapshot?.minTermMonths} a {policySnapshot?.maxTermMonths} meses.
+              <strong>{policy.name}</strong> · Monto de {money(minAmount)} a {money(maxAmount)} · Tasa {effectiveRateLabel} · Plazo de {policySnapshot?.minTermMonths} a {policySnapshot?.maxTermMonths} meses.
             </p>
           ) : null}
 
@@ -1217,8 +1229,8 @@ export default function LoansPage() {
                 <b>{requestTerm} meses</b>
               </div>
               <div>
-                <span>Tasa anual</span>
-                <b>{policyRate.toFixed(2)}%</b>
+                <span>Tasa {effectiveRatePeriod === 'monthly' ? 'mensual' : 'anual'}</span>
+                <b>{ratePercent(effectiveRate)}</b>
               </div>
             </div>
           ) : null}

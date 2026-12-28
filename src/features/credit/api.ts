@@ -221,6 +221,7 @@ export type CreditLoanSummary = {
   loanNumber: string
   status: string
   modalidadPago?: string
+  tasaInteresAplicada?: string
   disbursedOn: string | null
   maturityOn: string | null
   principalOriginal: string
@@ -307,6 +308,8 @@ export type CreditLoan = {
   interestOutstanding: string
   totalOutstanding: string
   interestRatePercent: string
+  /** Tasa mensual (%) congelada al crear el crédito desde Configuraciones. */
+  tasaInteresAplicada: string
   ratePeriod: string
   rateConvention: string
   amortizationMethod: string
@@ -414,6 +417,7 @@ export type NominaCuota = {
   loanStatus: string
   member: CreditMemberRef
   modalidadPago: string
+  tasaInteresAplicada: string
   termMonths: number
   loanPrincipalOutstanding: string
   installmentNo: number

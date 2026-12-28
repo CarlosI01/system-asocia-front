@@ -45,6 +45,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
     plazoMinimoRetiroAhorroDias: String(configuration.plazoMinimoRetiroAhorroDias),
     montoMultaInasistenciaReunion: configuration.montoMultaInasistenciaReunion,
     periodoVigenciaTasasAnio: String(configuration.periodoVigenciaTasasAnio),
+    tasaInteresCreditoMensual: configuration.tasaInteresCreditoMensual ?? '2.0000',
     planillaLuzObligatoria: configuration.planillaLuzObligatoria,
     textoAutorizacionCaja: configuration.textoAutorizacionCaja,
     textoTerminosCondiciones: configuration.textoTerminosCondiciones,
@@ -62,6 +63,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
         plazoMinimoRetiroAhorroDias: parsed.plazoMinimoRetiroAhorroDias,
         montoMultaInasistenciaReunion: parsed.montoMultaInasistenciaReunion,
         periodoVigenciaTasasAnio: parsed.periodoVigenciaTasasAnio,
+        tasaInteresCreditoMensual: parsed.tasaInteresCreditoMensual,
         montoAportacionMensual: parsed.montoAportacionMensual,
         montoAportacionInicial: parsed.montoAportacionInicial,
         permiteExcepcionMonto: parsed.permiteExcepcionMonto,
@@ -183,6 +185,24 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
                   step="1"
                   value={form.values.periodoVigenciaTasasAnio}
                   onChange={(event) => form.setValue('periodoVigenciaTasasAnio', event.target.value)}
+                />
+              </Field>
+              <Field
+                label="% de interés mensual para créditos"
+                required
+                error={form.errors.tasaInteresCreditoMensual}
+                hint="Tasa mensual aplicada a los créditos nuevos. Los créditos ya creados conservan su tasa congelada."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.tasaInteresCreditoMensual}
+                  onChange={(event) =>
+                    form.setValue('tasaInteresCreditoMensual', event.target.value)
+                  }
                 />
               </Field>
             </FormGrid>
@@ -325,7 +345,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
               <li><strong>Gasto Administrativo por retiro:</strong> al retirar Ahorro Anual se descuenta {money(form.values.montoGastoAdministrativo || '0')} del monto bruto; el comprobante muestra el gasto y el neto entregado.</li>
               <li><strong>Gasto Administrativo por Ahorro Mensual:</strong> en cada pago se descuentan {money(form.values.montoGastoAdministrativoAhorroMensual || '0')} y el ahorro neto se acredita al socio; lo recaudado se controla en Gerencia.</li>
               <li><strong>Secretaría:</strong> cada Falta injustificada genera una multa pendiente de {money(form.values.montoMultaInasistenciaReunion || '0')}.</li>
-              <li><strong>Créditos:</strong> las tasas del catálogo corresponden al período {form.values.periodoVigenciaTasasAnio || '—'} y se versionan al editarlas.</li>
+              <li><strong>Créditos:</strong> los créditos nuevos usan la tasa mensual configurada ({form.values.tasaInteresCreditoMensual || '—'}% mensual) y la congelan en su registro; los créditos anteriores no se alteran. Las tasas del catálogo corresponden al período {form.values.periodoVigenciaTasasAnio || '—'}.</li>
               <li><strong>Aportación Inicial:</strong> el alta de socio precarga y registra {money(form.values.montoAportacionInicial || '0')} como pago único configurado desde el servidor.</li>
             </ul>
           </div>

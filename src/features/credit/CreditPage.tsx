@@ -90,7 +90,18 @@ import {
   loanPaymentSchema,
   policySchema,
 } from '@/features/credit/schemas'
-import { currentPeriod, dateOnly, dateTime, money, number, percent, statusLabel, todayIso } from '@/lib/format'
+import {
+  creditRateLabel,
+  currentPeriod,
+  dateOnly,
+  dateTime,
+  money,
+  number,
+  percent,
+  ratePercent,
+  statusLabel,
+  todayIso,
+} from '@/lib/format'
 import { getErrorMessage, useZodForm } from '@/lib/forms'
 import { buildLoanReminderWhatsAppMessage, sendWhatsAppMessage } from '@/lib/whatsapp'
 
@@ -156,7 +167,7 @@ export default function CreditPage() {
     { key: 'member', header: 'Socio', cell: (row) => <div><p className="font-medium">{row.member.name}</p><p className="text-[11px] text-[var(--muted-foreground)]">{row.member.memberCode}</p></div> },
     { key: 'principal', header: 'Capital', cell: (row) => <span className="tabular-nums">{money(row.principalOriginal)}</span>, className: 'text-right', headerClassName: 'text-right' },
     { key: 'outstanding', header: 'Pendiente', cell: (row) => <span className="font-semibold tabular-nums">{money(row.totalOutstanding)}</span>, className: 'text-right', headerClassName: 'text-right' },
-    { key: 'rate', header: 'Tasa', cell: (row) => `${percent(row.interestRatePercent, 2)} ${statusLabel(row.ratePeriod)}` },
+    { key: 'rate', header: 'Tasa', cell: (row) => `${ratePercent(row.tasaInteresAplicada)} mensual` },
     { key: 'status', header: 'Estado', cell: (row) => <Badge tone={row.status === 'active' ? 'green' : row.status === 'overdue' ? 'red' : 'gray'}>{statusLabel(row.status)}</Badge> },
     { key: 'action', header: '', cell: (row) => <Button size="sm" variant="secondary" onClick={() => setSelectedLoanId(row.id)}>Ver</Button>, className: 'text-right', headerClassName: 'text-right' },
   ]
@@ -881,7 +892,7 @@ function LoanDetailModal({ loanId, onClose }: { loanId: string; onClose: () => v
     )?.value ?? null
 
   return (
-    <Modal open onClose={onClose} title={loan.data ? `${loan.data.loanNumber} · ${statusLabel(loan.data.status)}` : 'Crédito'} description={loan.data ? `${loan.data.member.name} · ${loan.data.member.memberCode} · ${statusLabel(loan.data.modalidadPago)}` : undefined} size="xl">
+    <Modal open onClose={onClose} title={loan.data ? `${loan.data.loanNumber} · ${statusLabel(loan.data.status)}` : 'Crédito'} description={loan.data ? `${loan.data.member.name} · ${loan.data.member.memberCode} · ${creditRateLabel(loan.data.modalidadPago, loan.data.tasaInteresAplicada)}` : undefined} size="xl">
       {loan.isPending ? <LoadingState /> : loan.isError ? <ErrorState message={getErrorMessage(loan.error)} onRetry={() => loan.refetch()} /> : loan.data ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
@@ -892,7 +903,7 @@ function LoanDetailModal({ loanId, onClose }: { loanId: string; onClose: () => v
           </div>
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Socio</p><p className="mt-1 font-semibold">{loan.data.member.name} · {loan.data.member.memberCode}</p></div>
-            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Modalidad</p><p className="mt-1 font-semibold">{statusLabel(loan.data.modalidadPago)}</p></div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Modalidad</p><p className="mt-1 font-semibold">{statusLabel(loan.data.modalidadPago)}</p><p className="text-[10.5px] text-[var(--muted-foreground)]">Tasa: {ratePercent(loan.data.tasaInteresAplicada)} mensual</p></div>
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Capital pendiente</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.principalOutstanding)}</p></div>
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Interés pendiente proyectado</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.summary.remainingInterest)}</p></div>
           </div>
@@ -909,8 +920,11 @@ function LoanDetailModal({ loanId, onClose }: { loanId: string; onClose: () => v
           {pay.isError ? <Alert tone="error">{getErrorMessage(pay.error)}</Alert> : null}
 
           <div>
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-              Cronograma · Socio: {loan.data.member.name} ({loan.data.member.memberCode}) · Modalidad: {statusLabel(loan.data.modalidadPago)} · Plazo: {loan.data.termMonths} cuotas
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-700">
+              Cronograma · Socio: {loan.data.member.name} ({loan.data.member.memberCode}) · Tasa:{' '}
+              {ratePercent(loan.data.tasaInteresAplicada)} mensual ·{' '}
+              {creditRateLabel(loan.data.modalidadPago, loan.data.tasaInteresAplicada)} · Plazo:{' '}
+              {loan.data.termMonths} cuotas
             </p>
             <LoanTable
               items={schedule.data?.data ?? []}

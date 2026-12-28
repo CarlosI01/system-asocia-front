@@ -15,6 +15,7 @@ export type SystemConfiguration = {
   plazoMinimoRetiroAhorroDias: number
   montoMultaInasistenciaReunion: string
   periodoVigenciaTasasAnio: number
+  tasaInteresCreditoMensual: string
   planillaLuzObligatoria: boolean
   textoAutorizacionCaja: string
   textoTerminosCondiciones: string

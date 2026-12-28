@@ -75,7 +75,18 @@ import type {
   LoanDetail,
   NominaCuota,
 } from '@/features/credit/api'
-import { dateOnly, dateTime, money, number, percent, statusLabel, statusTone, todayIso } from '@/lib/format'
+import {
+  creditRateLabel,
+  dateOnly,
+  dateTime,
+  money,
+  number,
+  percent,
+  ratePercent,
+  statusLabel,
+  statusTone,
+  todayIso,
+} from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import {
   buildCreditApprovedWhatsAppMessage,
@@ -1066,7 +1077,8 @@ function NominaTab() {
                             {row.member.name}
                           </p>
                           <p className="mt-0.5 break-words text-[11px] leading-snug text-slate-600">
-                            {row.member.memberCode} · {modalityLabel(row.modalidadPago)}
+                            {row.member.memberCode} ·{' '}
+                            {creditRateLabel(row.modalidadPago, row.tasaInteresAplicada)}
                           </p>
                         </TableCell>
                         <TableCell className="py-3 font-semibold text-slate-950">
@@ -1119,7 +1131,8 @@ function NominaTab() {
                         {row.member.name}
                       </p>
                       <p className="mt-0.5 break-words text-[11px] text-slate-600">
-                        {row.member.memberCode} · {modalityLabel(row.modalidadPago)}
+                        {row.member.memberCode} ·{' '}
+                        {creditRateLabel(row.modalidadPago, row.tasaInteresAplicada)}
                       </p>
                     </div>
                     <Badge tone={installmentStatusTone(row.status)}>
@@ -1175,7 +1188,7 @@ function NominaTab() {
           open
           onClose={() => setDetailRow(null)}
           title={`Cuota ${detailRow.installmentNo}/${detailRow.termMonths} · ${detailRow.member.name}`}
-          description={`${detailRow.member.memberCode} · ${detailRow.loanNumber} · ${modalityLabel(detailRow.modalidadPago)}`}
+          description={`${detailRow.member.memberCode} · ${detailRow.loanNumber} · ${creditRateLabel(detailRow.modalidadPago, detailRow.tasaInteresAplicada)}`}
           size="lg"
           footer={
             <>
@@ -1217,7 +1230,15 @@ function NominaTab() {
               <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
                 <p className="text-[10.5px] text-slate-600">Crédito</p>
                 <p className="mt-1 font-semibold text-slate-950">{detailRow.loanNumber}</p>
-                <p className="text-[10.5px] text-slate-600">{modalityLabel(detailRow.modalidadPago)}</p>
+                <p className="text-[10.5px] text-slate-600">
+                  {creditRateLabel(detailRow.modalidadPago, detailRow.tasaInteresAplicada)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+                <p className="text-[10.5px] text-slate-600">Tasa aplicada congelada</p>
+                <p className="mt-1 font-semibold text-slate-950">
+                  {ratePercent(detailRow.tasaInteresAplicada)} mensual
+                </p>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
                 <p className="text-[10.5px] text-slate-600">Cuota / Plazo</p>
@@ -2279,7 +2300,7 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
       title={loan.data ? `${loan.data.loanNumber} · ${statusLabel(loan.data.status)}` : 'Crédito'}
       description={
         loan.data
-          ? `${loan.data.member.name} · ${loan.data.member.memberCode} · ${modalityLabel(loan.data.modalidadPago)}`
+          ? `${loan.data.member.name} · ${loan.data.member.memberCode} · ${creditRateLabel(loan.data.modalidadPago, loan.data.tasaInteresAplicada)}`
           : undefined
       }
       size="xl"
@@ -2318,7 +2339,7 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
               <p className="text-[10.5px] text-[var(--muted-foreground)]">Tasa / Método</p>
               <p className="mt-1 font-semibold">
-                {percent(loan.data.interestRatePercent, 2)} {statusLabel(loan.data.ratePeriod)} ·{' '}
+                {ratePercent(loan.data.tasaInteresAplicada)} mensual ·{' '}
                 {statusLabel(loan.data.amortizationMethod)}
               </p>
             </div>
@@ -2363,7 +2384,8 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
                 Cronograma de pagos
               </p>
               <span className="text-[11px] text-slate-600">
-                Socio: {loan.data.member.name} · Modalidad: {modalityLabel(loan.data.modalidadPago)}
+                Socio: {loan.data.member.name} · Tasa: {ratePercent(loan.data.tasaInteresAplicada)} mensual ·{' '}
+                {modalityLabel(loan.data.modalidadPago)}
               </span>
             </div>
 

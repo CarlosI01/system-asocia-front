@@ -12,6 +12,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  Percent,
   Phone,
   PiggyBank,
   Save,
@@ -27,10 +28,17 @@ import {
   SelectField,
   TextField,
 } from '@/components/agro/Ui'
+import {
+  Button as UiButton,
+  Card as UiCard,
+  Input,
+  Label,
+} from '@/components/ui'
 import { useFinanceUi } from '@/context/FinanceUi'
 import { useMember } from '@/context/MemberContext'
 import { changePasswordRequest } from '@/api/agroAuth'
 import { formatDate, formatDateLong, initials, money, parseAmount } from '@/lib/agroFormat'
+import { ratePercent } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import { membersApi } from '@/features/members/api'
 import { configurationApi } from '@/features/configuration/api'
@@ -233,9 +241,13 @@ export default function SettingsPage() {
   const [cfgAllowException, setCfgAllowException] = useState(false)
   const [cfgErrors, setCfgErrors] = useState<Record<string, string>>({})
   const [cfgError, setCfgError] = useState('')
+  const [cfgCreditRate, setCfgCreditRate] = useState('2.0000')
+  const [creditRateError, setCreditRateError] = useState('')
+  const [creditRateNotice, setCreditRateNotice] = useState('')
 
   useEffect(() => {
     if (!configuration) return
+    setCfgCreditRate(String(configuration.tasaInteresCreditoMensual ?? '2.0000'))
     setCfgContribution(String(Number(configuration.montoAportacionMensual) || 0))
     setCfgInitialContribution(
       String(
@@ -281,6 +293,44 @@ export default function SettingsPage() {
     },
     onError: (error) => setCfgError(getErrorMessage(error)),
   })
+
+  const creditRateMutation = useMutation({
+    mutationFn: (rate: string) =>
+      configurationApi.update({
+        tasaInteresCreditoMensual: rate,
+        reason: 'Actualización de tasa de interés mensual para créditos desde Configuración.',
+      }),
+    onSuccess: () => {
+      invalidateAll()
+      void queryClient.invalidateQueries({ queryKey: ['configuration'] })
+      void queryClient.invalidateQueries({ queryKey: ['credit'] })
+      setCreditRateError('')
+      setCreditRateNotice(
+        'Tasa mensual actualizada. Se congelará en los próximos créditos; los créditos existentes conservan su tasa original.',
+      )
+      toast('Tasa de interés mensual para créditos actualizada.', 'success')
+    },
+    onError: (error) => {
+      setCreditRateNotice('')
+      setCreditRateError(getErrorMessage(error))
+    },
+  })
+
+  function handleCreditRateSubmit() {
+    setCreditRateError('')
+    setCreditRateNotice('')
+    const raw = cfgCreditRate.trim().replace(',', '.')
+    if (!/^\d{1,3}(\.\d{1,4})?$/.test(raw)) {
+      setCreditRateError('Usa un porcentaje positivo con hasta 4 decimales (ej. 2 o 1.75).')
+      return
+    }
+    const numeric = Number(raw)
+    if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100) {
+      setCreditRateError('La tasa mensual debe estar entre 0% y 100%.')
+      return
+    }
+    creditRateMutation.mutate(numeric.toFixed(4))
+  }
 
   function handleConfigSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -335,6 +385,10 @@ export default function SettingsPage() {
         value: money(Number(configuration?.montoGastoAdministrativoAhorroMensual ?? 1)),
       },
       { label: 'Multa por inasistencia', value: money(Number(configuration?.montoMultaInasistenciaReunion ?? 0)) },
+      {
+        label: 'Tasa de interés mensual para créditos',
+        value: `${ratePercent(configuration?.tasaInteresCreditoMensual ?? 0)} mensual`,
+      },
     ],
     [configuration, plan],
   )
@@ -708,6 +762,82 @@ export default function SettingsPage() {
                   </div>
                 ) : null}
               </Card>
+
+              <UiCard className="border-slate-200 bg-white text-slate-950 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+                <div className="flex items-start justify-between gap-4 p-6 pb-0">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-700">
+                      Créditos
+                    </p>
+                    <h2 className="text-base font-bold text-slate-950">
+                      Tasa de interés mensual para créditos
+                    </h2>
+                    <p className="text-xs font-medium leading-relaxed text-slate-600">
+                      Se lee al crear cada crédito nuevo y se guarda congelada en ese crédito. Cambiarla
+                      no modifica créditos anteriores ni sus cronogramas.
+                    </p>
+                  </div>
+                  <span
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-[#eef4e4] text-[var(--green-dark)]"
+                    aria-hidden="true"
+                  >
+                    <Percent size={18} />
+                  </span>
+                </div>
+                <div className="space-y-3 p-6 pt-4">
+                  <div className="max-w-sm space-y-1.5">
+                    <Label htmlFor="cfg-credit-rate" className="text-slate-950">
+                      % de interés mensual para créditos
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="cfg-credit-rate"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={cfgCreditRate}
+                        onChange={(event) => {
+                          setCfgCreditRate(event.target.value)
+                          setCreditRateError('')
+                          setCreditRateNotice('')
+                        }}
+                        disabled={!canEditConfig || creditRateMutation.isPending}
+                        className="h-10 bg-white text-slate-950"
+                      />
+                      <span className="shrink-0 text-sm font-semibold text-slate-700">% mensual</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-slate-600">
+                      Ejemplo: 2 = 2% mensual. Rango permitido: 0% a 100%. Los créditos ya creados
+                      conservan la tasa que tenían al desembolsarse.
+                    </p>
+                  </div>
+                  {creditRateError ? (
+                    <p className="text-[11.5px] font-medium text-[var(--destructive)]" role="alert">
+                      {creditRateError}
+                    </p>
+                  ) : null}
+                  {creditRateNotice ? (
+                    <p className="text-[11.5px] font-medium text-[#1b6b4a]" role="status">
+                      {creditRateNotice}
+                    </p>
+                  ) : null}
+                  {canEditConfig ? (
+                    <UiButton
+                      icon={<Save size={15} />}
+                      loading={creditRateMutation.isPending}
+                      onClick={handleCreditRateSubmit}
+                    >
+                      Guardar tasa de crédito
+                    </UiButton>
+                  ) : (
+                    <p className="text-[11.5px] text-slate-600">
+                      Solo Administración o Tesorería pueden modificar la tasa de créditos.
+                    </p>
+                  )}
+                </div>
+              </UiCard>
 
               <Card className="settings-panel">
                 <div className="settings-panel-head">

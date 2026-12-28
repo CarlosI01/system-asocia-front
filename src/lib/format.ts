@@ -235,6 +235,32 @@ export function percent(value: string | number | null | undefined, digits = 2): 
   return `${numeric.toFixed(digits)}%`
 }
 
+/** Porcentaje dinámico sin ceros sobrantes (ej. 2%, 1.3333%). */
+export function ratePercent(
+  value: string | number | null | undefined,
+  maxDigits = 4,
+): string {
+  if (value === null || value === undefined || value === '') return '—'
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return String(value)
+  return `${new Intl.NumberFormat('es-EC', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDigits,
+  }).format(numeric)}%`
+}
+
+/** Subtítulo compacto de modalidad + tasa congelada en el crédito. */
+export function creditRateLabel(
+  modality: string | null | undefined,
+  rate: string | number | null | undefined,
+): string {
+  const rateLabel = ratePercent(rate)
+  if (modality === 'SOLO_INTERES') {
+    return `Interés mensual · ${rateLabel}`
+  }
+  return `Capital + interés · ${rateLabel} sobre saldo`
+}
+
 export function dateOnly(value: string | Date | null | undefined): string {
   if (!value) return '—'
 
