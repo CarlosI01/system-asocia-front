@@ -126,24 +126,39 @@ async function fetchActiveMembers(): Promise<ActiveMember[]> {
 
 async function fetchPeriodDeposits(period: string): Promise<Movement[]> {
   const { from, to } = periodRange(period)
-  const items: Movement[] = []
-  let page = 1
-  let totalPages = 1
 
-  do {
-    const response = await treasuryApi.movements('savings', {
-      page,
-      limit: 100,
-      from,
-      to,
-      sourceType: 'savings_deposit',
-    })
-    items.push(...(response.data ?? []))
-    totalPages = response.meta?.totalPages ?? 1
-    page += 1
-  } while (page <= totalPages && page <= 20)
+  async function fetchBySourceType(sourceType: string): Promise<Movement[]> {
+    const items: Movement[] = []
+    let page = 1
+    let totalPages = 1
 
-  return items
+    do {
+      const response = await treasuryApi.movements('savings', {
+        page,
+        limit: 100,
+        from,
+        to,
+        sourceType,
+      })
+      items.push(...(response.data ?? []))
+      totalPages = response.meta?.totalPages ?? 1
+      page += 1
+    } while (page <= totalPages && page <= 20)
+
+    return items
+  }
+
+  // El Ahorro Mensual puede registrarse en el Fondo de la Caja
+  // (`savings_deposit`) o en Certificados de Aportación
+  // (`savings_contribution`). Ambos movimientos liquidan el período.
+  const [deposits, contributions] = await Promise.all([
+    fetchBySourceType('savings_deposit'),
+    fetchBySourceType('savings_contribution'),
+  ])
+
+  const unique = new Map<string, Movement>()
+  for (const item of [...deposits, ...contributions]) unique.set(item.id, item)
+  return [...unique.values()]
 }
 
 type GroupedDeposits = {

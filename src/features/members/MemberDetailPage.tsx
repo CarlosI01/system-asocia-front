@@ -353,9 +353,18 @@ export default function MemberDetailPage() {
                   <p className="text-[var(--muted-foreground)]">Saldo</p>
                   <p className="mt-1 font-semibold">{money(ordinaryBalance)}</p>
                 </div>
-                <div className="rounded-lg bg-[var(--muted)] p-3">
-                  <p className="text-[var(--muted-foreground)]">Capital pendiente</p>
-                  <p className="mt-1 font-semibold">{money(data.financial.loans.principalOutstanding)}</p>
+                <div
+                  className="rounded-lg bg-[var(--muted)] p-3"
+                  title="Saldo de capital pendiente de créditos activos. No incluye aportes ni ahorros."
+                >
+                  <p className="text-[var(--muted-foreground)]">Capital pendiente (Crédito)</p>
+                  <p className="mt-1 font-semibold">
+                    {money(
+                      hasApprovedOrActiveLoan
+                        ? data.financial.loans.principalOutstanding
+                        : '0.00',
+                    )}
+                  </p>
                 </div>
                 {hasApprovedOrActiveLoan ? (
                   <div className="rounded-lg bg-[var(--muted)] p-3">

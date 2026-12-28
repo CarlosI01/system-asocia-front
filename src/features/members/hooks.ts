@@ -75,6 +75,7 @@ export function useCreateMember() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['members', scope] })
       void client.invalidateQueries({ queryKey: ['dashboard', scope] })
+      void client.invalidateQueries({ queryKey: ['savings', scope] })
       // Refresca el selector de "Socio gestionado" y los datos del contexto.
       void client.invalidateQueries({ queryKey: ['agro'] })
     },

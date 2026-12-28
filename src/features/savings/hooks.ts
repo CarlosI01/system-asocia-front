@@ -75,6 +75,7 @@ export function useCreateContribution() {
       void client.invalidateQueries({ queryKey: ['treasury', scope] })
       void client.invalidateQueries({ queryKey: ['dashboard', scope] })
       void client.invalidateQueries({ queryKey: ['members', scope] })
+      void client.invalidateQueries({ queryKey: ['agro'] })
     },
   })
 }
@@ -101,6 +102,7 @@ export function useCreateAccountMovement() {
       void client.invalidateQueries({ queryKey: ['members', scope] })
       void client.invalidateQueries({ queryKey: ['profit-distributions', scope] })
       void client.invalidateQueries({ queryKey: ['credit', scope] })
+      void client.invalidateQueries({ queryKey: ['agro'] })
     },
   })
 }
@@ -143,6 +145,7 @@ export function useCreateVoluntaryMovement() {
       void client.invalidateQueries({ queryKey: ['members', scope] })
       void client.invalidateQueries({ queryKey: ['credit', scope] })
       void client.invalidateQueries({ queryKey: ['profit-distributions', scope] })
+      void client.invalidateQueries({ queryKey: ['agro'] })
     },
   })
 }
@@ -174,6 +177,7 @@ export function useCreateVoluntaryWithdrawal() {
       void client.invalidateQueries({ queryKey: ['members', scope] })
       void client.invalidateQueries({ queryKey: ['credit', scope] })
       void client.invalidateQueries({ queryKey: ['profit-distributions', scope] })
+      void client.invalidateQueries({ queryKey: ['agro'] })
     },
   })
 }
@@ -188,6 +192,8 @@ export function useReverseContribution() {
       void client.invalidateQueries({ queryKey: savingsKeys.all(scope) })
       void client.invalidateQueries({ queryKey: ['treasury', scope] })
       void client.invalidateQueries({ queryKey: ['dashboard', scope] })
+      void client.invalidateQueries({ queryKey: ['members', scope] })
+      void client.invalidateQueries({ queryKey: ['agro'] })
     },
   })
 }

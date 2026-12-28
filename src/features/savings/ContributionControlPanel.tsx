@@ -155,6 +155,10 @@ export default function ContributionControlPanel() {
     setRegisterTarget(null)
     setSuccessRecord(record)
     invalidateAll()
+    void queryClient.invalidateQueries({ queryKey: ['savings'] })
+    void queryClient.invalidateQueries({ queryKey: ['members'] })
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    void queryClient.invalidateQueries({ queryKey: ['treasury'] })
   }
 
   function handleRowWhatsApp(row: ControlRow) {
