@@ -13,21 +13,16 @@ import {
   ArrowDownToLine,
   ArrowRight,
   ArrowUpFromLine,
-  Calculator,
   CheckCircle2,
   ChevronRight,
-  Coins,
   FileText,
   HandCoins,
-  Landmark,
   PiggyBank,
   ReceiptText,
-  Sparkles,
   TrendingUp,
   Wallet,
 } from 'lucide-react'
 import { Button, Card, CardHeader, EmptyState, PageHeader } from '@/components/agro/Ui'
-import { useFinanceUi } from '@/context/FinanceUi'
 import { useMember } from '@/context/MemberContext'
 import {
   compactMoney,
@@ -67,7 +62,6 @@ function movementIcon(type: MovementType) {
 
 export default function DashboardPage() {
   const navigate = useNavigate()
-  const { openDeposit, openWithdraw, openSimulator } = useFinanceUi()
   const {
     accounts,
     movements,
@@ -77,7 +71,6 @@ export default function DashboardPage() {
     memberCode,
     isStaff,
     canManageSavings,
-    canRequestLoan,
   } = useMember()
   const user = useAuthStore((state) => state.user)
   const inicioSummary = useInicioSummary()
@@ -121,25 +114,13 @@ export default function DashboardPage() {
 
   const recentMovements = useMemo(() => movements.slice(0, 6), [movements])
   const hasChartData = statementItems.length > 0 && evolutionData.some((point) => point.balance > 0)
-
-  const dues = savings?.dues
-  const tipText = !canManageSavings
-    ? 'Los depósitos y retiros en ventanilla los registra Tesorería. Desde aquí puedes revisar tus saldos reales, tus movimientos y solicitar un crédito.'
-    : dues && dues.pendingCount > 0
-      ? `Tienes ${dues.pendingCount} aportación${dues.pendingCount === 1 ? '' : 'es'} pendiente${dues.pendingCount === 1 ? '' : 's'} por ${money(Number(dues.pendingAmount) || 0)}. Registrar tu aporte a tiempo mantiene tu historial al día.`
-      : 'Tu plan de aportes está al día. Mantener tus aportes al día fortalece tu historial para futuros créditos.'
+  const savingsTotalValue = formatAccountingValue(accounting?.soloAhorroIntocable)
+  const adminExpensesValue = formatAccountingValue(accounting?.gastosAdministrativos)
+  const initialContributionsValue = formatAccountingValue(accounting?.breakdown.aportesIniciales)
 
   const subtitle = isStaff
     ? `Estás gestionando la cuenta de ${memberName}${memberCode ? ` (${memberCode})` : ''}. Esta es la radiografía real de su ahorro.`
     : 'Esta es la radiografía de tu cosecha financiera. Cada aporte de hoy construye tu mañana.'
-
-  const quickSimulator = () =>
-    openSimulator({
-      initial: displayTotal,
-      monthly: monthlyContribution > 0 ? monthlyContribution : 50,
-      annualRate: 5.5,
-      years: 5,
-    })
 
   return (
     <div className="page-stack dashboard-page">
@@ -148,98 +129,74 @@ export default function DashboardPage() {
         title={`Hola, ${firstName}`}
         subtitle={subtitle}
         actions={
-          <>
-            <Button variant="secondary" icon={<FileText size={16} />} onClick={() => navigate('/reportes')}>
-              Ver reportes
-            </Button>
-            {canManageSavings ? (
-              <Button variant="primary" icon={<ArrowDownToLine size={16} />} onClick={() => openDeposit()}>
-                Registrar depósito
-              </Button>
-            ) : null}
-          </>
+          <Button variant="secondary" icon={<FileText size={16} />} onClick={() => navigate('/reportes')}>
+            Ver reportes
+          </Button>
         }
       />
 
-      <section className="kpi-grid" aria-label="Indicadores principales">
-        <article className="kpi-card kpi-gold">
-          <div className="kpi-top">
-            <span className="kpi-label">Ahorro Intocable</span>
-            <span className="kpi-icon kpi-icon-dark">
-              <PiggyBank size={20} />
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Indicadores principales">
+        <article className="relative flex min-h-[220px] flex-col overflow-hidden rounded-2xl border border-[#3f5c16] bg-gradient-to-br from-[#557821] via-[#46651b] to-[#324912] p-6 text-white shadow-[0_18px_36px_-24px_rgba(47,67,18,0.85)]">
+          <div
+            className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full border border-white/10 bg-white/[0.04]"
+            aria-hidden="true"
+          />
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-white/80">Total de Ahorro</p>
+              <strong className="mt-3 block text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-white tabular-nums">
+                {savingsTotalValue}
+              </strong>
+            </div>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/15 text-white">
+              <PiggyBank size={21} />
             </span>
           </div>
-          <strong className="kpi-value">{formatAccountingValue(accounting?.soloAhorroIntocable)}</strong>
-          <span className="kpi-sub">Solo Ahorro · Ahorro Mensual neto ($24/mes)</span>
-          <div className="kpi-foot">
-            <span className="kpi-trend kpi-trend-dark">
-              <CheckCircle2 size={14} /> {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
+          <p className="relative mt-4 text-xs font-medium leading-relaxed text-white/85">
+            Ahorro neto reembolsable e intocable de los socios.
+          </p>
+          <div className="relative mt-auto flex flex-wrap items-center gap-2 pt-5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10.5px] font-bold text-white">
+              <CheckCircle2 size={13} /> {formatAccountingCount(accounting?.breakdown.movimientosAhorroMensual)}
             </span>
-            <span className="kpi-foot-note">movimientos de ahorro mensual</span>
+            <span className="text-[11px] font-medium text-white/80">movimientos de ahorro mensual</span>
           </div>
         </article>
 
-        <article className="kpi-card kpi-meta">
-          <div className="kpi-top">
-            <span className="kpi-label">Gastos Administrativos</span>
-            <span className="kpi-icon kpi-icon-soft">
-              <ReceiptText size={20} />
+        <article className="flex min-h-[220px] flex-col rounded-2xl border border-slate-200/90 bg-white p-6 text-slate-900 shadow-[0_10px_28px_-22px_rgba(15,23,42,0.35)]">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-500">Gastos Administrativos</p>
+              <strong className="mt-3 block break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-900 tabular-nums">
+                {adminExpensesValue}
+              </strong>
+            </div>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-700">
+              <ReceiptText size={21} />
             </span>
           </div>
-          <strong className="kpi-value">{formatAccountingValue(accounting?.gastosAdministrativos)}</strong>
-          <span className="kpi-sub">Retenido de Ahorro Mensual ($1/mes)</span>
-          <div className="kpi-foot">
-            <span className="kpi-foot-note">{accountingFoot}</span>
-          </div>
+          <p className="mt-4 text-xs font-medium leading-relaxed text-slate-500">
+            Retenido de Ahorro Mensual ($1/mes).
+          </p>
+          <p className="mt-auto pt-5 text-[11px] font-semibold text-slate-500">{accountingFoot}</p>
         </article>
 
-        <article className="kpi-card kpi-emerald">
-          <div className="kpi-decor" aria-hidden="true" />
-          <div className="kpi-top">
-            <span className="kpi-label">Fondo Disponible Créditos</span>
-            <span className="kpi-icon">
-              <HandCoins size={20} />
+        <article className="flex min-h-[220px] flex-col rounded-2xl border border-slate-200/90 bg-white p-6 text-slate-900 shadow-[0_10px_28px_-22px_rgba(15,23,42,0.35)]">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-500">Fondo de Aportaciones</p>
+              <strong className="mt-3 block break-words text-[clamp(30px,3vw,40px)] font-extrabold leading-none tracking-[-0.04em] text-slate-900 tabular-nums">
+                {initialContributionsValue}
+              </strong>
+            </div>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-amber-100 bg-amber-50 text-amber-700">
+              <HandCoins size={21} />
             </span>
           </div>
-          <strong className="kpi-value">{formatAccountingValue(accounting?.fondoDisponibleCreditos)}</strong>
-          <span className="kpi-sub">Aportes iniciales − desembolsos + capital recuperado</span>
-          <div className="kpi-foot">
-            <span className="kpi-foot-note">
-              Aportes {formatAccountingValue(accounting?.breakdown.aportesIniciales)} · Desembolsos{' '}
-              {formatAccountingValue(accounting?.breakdown.capitalDesembolsado)} · Capital recuperado{' '}
-              {formatAccountingValue(accounting?.breakdown.capitalRecuperado)}
-            </span>
-          </div>
-        </article>
-
-        <article className="kpi-card kpi-orange">
-          <div className="kpi-top">
-            <span className="kpi-label">Total con Intereses</span>
-            <span className="kpi-icon kpi-icon-light">
-              <TrendingUp size={20} />
-            </span>
-          </div>
-          <strong className="kpi-value">{formatAccountingValue(accounting?.totalConIntereses)}</strong>
-          <span className="kpi-sub">Capital + intereses pagados en créditos</span>
-          <div className="kpi-foot">
-            <span className="kpi-trend kpi-trend-light">
-              <CheckCircle2 size={14} /> {formatAccountingCount(accounting?.breakdown.pagosCredito)}
-            </span>
-            <span className="kpi-foot-note">pagos de crédito registrados</span>
-          </div>
-        </article>
-      </section>
-
-      <section aria-label="Intereses generados">
-        <article className="kpi-mini">
-          <span className="kpi-mini-icon" aria-hidden="true">
-            <Coins size={18} />
-          </span>
-          <div className="kpi-mini-copy">
-            <span>Intereses Generados</span>
-            <strong>{formatAccountingValue(accounting?.soloInteresesGenerados)}</strong>
-          </div>
-          <small>Solo intereses pagados de todos los créditos</small>
+          <p className="mt-4 text-xs font-medium leading-relaxed text-slate-500">
+            Total de aportaciones iniciales de los socios.
+          </p>
+          <p className="mt-auto pt-5 text-[11px] font-semibold text-slate-500">{accountingFoot}</p>
         </article>
       </section>
 
@@ -372,8 +329,8 @@ export default function DashboardPage() {
         </Card>
       </section>
 
-      <section className="dashboard-bottom" aria-label="Movimientos y acciones">
-        <Card className="table-card movements-card">
+      <section aria-label="Movimientos recientes">
+        <Card className="table-card w-full">
           <CardHeader
             kicker="Actividad reciente"
             title="Últimos movimientos"
@@ -390,15 +347,8 @@ export default function DashboardPage() {
               title="Todavía no hay movimientos"
               description={
                 canManageSavings
-                  ? 'Registra el primer depósito para empezar a construir el historial de ahorro.'
+                  ? 'Cuando se registren depósitos o aportes aparecerán aquí.'
                   : 'Cuando se registren aportes o movimientos en tus cuentas, aparecerán aquí.'
-              }
-              action={
-                canManageSavings ? (
-                  <Button variant="primary" size="sm" icon={<ArrowDownToLine size={15} />} onClick={() => openDeposit()}>
-                    Registrar depósito
-                  </Button>
-                ) : undefined
               }
             />
           ) : (
@@ -459,87 +409,6 @@ export default function DashboardPage() {
             </>
           )}
         </Card>
-
-        <div className="quick-column">
-          <Card className="quick-card">
-            <CardHeader kicker="Atajos" title="Acciones rápidas" subtitle="Lo que necesitas, a un clic." />
-            <div className="quick-actions">
-              {canManageSavings ? (
-                <>
-                  <button type="button" className="quick-action quick-action-green" onClick={() => openDeposit()}>
-                    <span className="quick-action-icon">
-                      <ArrowDownToLine size={20} />
-                    </span>
-                    <span className="quick-action-copy">
-                      <b>Registrar Depósito</b>
-                      <small>Suma a tu saldo al instante</small>
-                    </span>
-                    <ChevronRight size={18} className="quick-action-arrow" />
-                  </button>
-                  <button type="button" className="quick-action quick-action-orange" onClick={() => openWithdraw()}>
-                    <span className="quick-action-icon">
-                      <ArrowUpFromLine size={20} />
-                    </span>
-                    <span className="quick-action-copy">
-                      <b>Retiro de Ahorro</b>
-                      <small>Usa tu dinero cuando lo necesites</small>
-                    </span>
-                    <ChevronRight size={18} className="quick-action-arrow" />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="quick-action quick-action-green" onClick={() => navigate('/reportes')}>
-                    <span className="quick-action-icon">
-                      <FileText size={20} />
-                    </span>
-                    <span className="quick-action-copy">
-                      <b>Ver mis reportes</b>
-                      <small>Descarga tu informe de ahorro</small>
-                    </span>
-                    <ChevronRight size={18} className="quick-action-arrow" />
-                  </button>
-                  {canRequestLoan ? (
-                    <button
-                      type="button"
-                      className="quick-action quick-action-orange"
-                      onClick={() => navigate('/prestamos')}
-                    >
-                      <span className="quick-action-icon">
-                        <Landmark size={20} />
-                      </span>
-                      <span className="quick-action-copy">
-                        <b>Solicitar crédito</b>
-                        <small>Simula tu cuota y guarda tu solicitud</small>
-                      </span>
-                      <ChevronRight size={18} className="quick-action-arrow" />
-                    </button>
-                  ) : null}
-                </>
-              )}
-              <button type="button" className="quick-action quick-action-gold" onClick={quickSimulator}>
-                <span className="quick-action-icon">
-                  <Calculator size={20} />
-                </span>
-                <span className="quick-action-copy">
-                  <b>Simular Rendimiento</b>
-                  <small>Descubre cuánto crecería tu ahorro</small>
-                </span>
-                <ChevronRight size={18} className="quick-action-arrow" />
-              </button>
-            </div>
-          </Card>
-
-          <div className="tip-card">
-            <span className="tip-icon" aria-hidden="true">
-              <Sparkles size={17} />
-            </span>
-            <div>
-              <b>Consejo de la Caja</b>
-              <p>{tipText}</p>
-            </div>
-          </div>
-        </div>
       </section>
     </div>
   )
