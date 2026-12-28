@@ -204,6 +204,79 @@ function splitIntoLines(
   return [...head, remainder.text]
 }
 
+const CORNER_ORANGE = rgb(0xd9 / 255, 0x7a / 255, 0x2b / 255) // #D97A2B
+const CORNER_GREEN = rgb(0x7b / 255, 0x8e / 255, 0x32 / 255) // #7B8E32
+// Reduce las esquinas de 104 pt para que no invadan el margen de 34 pt.
+const CORNER_SCALE = 0.65
+
+function drawCornerDecorations(page: PDFPage): void {
+  const scale = CORNER_SCALE
+  const tl = 104
+  const tlInner = 68
+  const tr = 64
+  const trInner = 42
+  const bl = 64
+  const blInner = 42
+  const br = 104
+  const brInner = 68
+
+  // Esquina superior izquierda (tl)
+  page.drawSvgPath(`M 0 0 L ${tl} 0 L 0 ${tl} Z`, {
+    x: 0,
+    y: PAGE_HEIGHT,
+    scale,
+    color: CORNER_ORANGE,
+  })
+  page.drawSvgPath(`M 0 0 L ${tlInner} 0 L 0 ${tlInner} Z`, {
+    x: 0,
+    y: PAGE_HEIGHT,
+    scale,
+    color: CORNER_GREEN,
+  })
+
+  // Esquina superior derecha (tr)
+  page.drawSvgPath(`M ${tr} 0 L ${tr} ${tr} L 0 0 Z`, {
+    x: PAGE_WIDTH - tr * scale,
+    y: PAGE_HEIGHT,
+    scale,
+    color: CORNER_ORANGE,
+  })
+  page.drawSvgPath(`M ${tr} 0 L ${tr} ${trInner} L ${tr - trInner} 0 Z`, {
+    x: PAGE_WIDTH - tr * scale,
+    y: PAGE_HEIGHT,
+    scale,
+    color: CORNER_GREEN,
+  })
+
+  // Esquina inferior izquierda (bl)
+  page.drawSvgPath(`M 0 ${bl} L 0 0 L ${bl} ${bl} Z`, {
+    x: 0,
+    y: bl * scale,
+    scale,
+    color: CORNER_ORANGE,
+  })
+  page.drawSvgPath(`M 0 ${bl} L 0 ${bl - blInner} L ${blInner} ${bl} Z`, {
+    x: 0,
+    y: bl * scale,
+    scale,
+    color: CORNER_GREEN,
+  })
+
+  // Esquina inferior derecha (br)
+  page.drawSvgPath(`M ${br} ${br} L 0 ${br} L ${br} 0 Z`, {
+    x: PAGE_WIDTH - br * scale,
+    y: br * scale,
+    scale,
+    color: CORNER_ORANGE,
+  })
+  page.drawSvgPath(`M ${br} ${br} L ${br - brInner} ${br} L ${br} ${br - brInner} Z`, {
+    x: PAGE_WIDTH - br * scale,
+    y: br * scale,
+    scale,
+    color: CORNER_GREEN,
+  })
+}
+
 function drawCheckbox(
   page: PDFPage,
   x: number,
@@ -646,6 +719,7 @@ function drawPageOne(
   values: CreditRequestValues,
   fonts: PdfFonts,
 ): void {
+  drawCornerDecorations(page)
   let y = drawHeader(page, values, fonts)
 
   y = drawSectionBar(page, y, '1. DATOS DEL SOLICITANTE', fonts)
@@ -772,6 +846,7 @@ function drawPageTwo(
   values: CreditRequestValues,
   fonts: PdfFonts,
 ): void {
+  drawCornerDecorations(page)
   let y = drawSectionBar(page, 806, 'OBSERVACIONES', fonts)
   y = drawTextBox(page, y, 130, values.observaciones, fonts)
   y -= 8
