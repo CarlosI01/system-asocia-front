@@ -1,4 +1,11 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from 'pdf-lib'
 
 export type CreditRequestDesembolso = '' | 'efectivo' | 'transferencia'
 export type CreditRequestTipoCuenta = '' | 'ahorro' | 'corriente'
@@ -67,6 +74,12 @@ const PAGE_HEIGHT = 841.89
 const MARGIN = 34
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
 const ROW_HEIGHT = 30
+
+const LOGO_SRC = '/assets/logo-agro.jpeg'
+const HEADER_LOGO_SIZE = 32
+const HEADER_LOGO_X = 72
+const HEADER_LOGO_Y = 804
+const HEADER_TITLE_Y = 816
 
 const BLACK = rgb(0, 0, 0)
 const WHITE = rgb(1, 1, 1)
@@ -468,13 +481,27 @@ function drawHeader(
   page: PDFPage,
   values: CreditRequestValues,
   fonts: PdfFonts,
+  logo: PDFImage | null,
 ): number {
   const title = 'SOLICITUD DE CREDITO DE LA CAJA DE AHORRO INNOVACION DEL AGRO'
   const titleSize = 11.5
   const titleWidth = fonts.bold.widthOfTextAtSize(title, titleSize)
+
+  if (logo) {
+    page.drawImage(logo, {
+      x: HEADER_LOGO_X,
+      y: HEADER_LOGO_Y,
+      width: HEADER_LOGO_SIZE,
+      height: HEADER_LOGO_SIZE,
+    })
+  }
+
+  const titleAreaLeft = logo ? HEADER_LOGO_X + HEADER_LOGO_SIZE + 14 : MARGIN
+  const titleAreaRight = PAGE_WIDTH - MARGIN
+  const titleX = titleAreaLeft + (titleAreaRight - titleAreaLeft - titleWidth) / 2
   page.drawText(title, {
-    x: (PAGE_WIDTH - titleWidth) / 2,
-    y: 806,
+    x: titleX,
+    y: logo ? HEADER_TITLE_Y : 806,
     size: titleSize,
     font: fonts.bold,
     color: BLACK,
@@ -718,9 +745,10 @@ function drawPageOne(
   page: PDFPage,
   values: CreditRequestValues,
   fonts: PdfFonts,
+  logo: PDFImage | null,
 ): void {
   drawCornerDecorations(page)
-  let y = drawHeader(page, values, fonts)
+  let y = drawHeader(page, values, fonts, logo)
 
   y = drawSectionBar(page, y, '1. DATOS DEL SOLICITANTE', fonts)
   y = drawRow(page, y, [
@@ -865,6 +893,17 @@ function drawPageTwo(
   drawFooter(page, 'Página 2 de 2', fonts)
 }
 
+async function embedInstitutionLogo(pdfDoc: PDFDocument): Promise<PDFImage | null> {
+  try {
+    const response = await fetch(LOGO_SRC)
+    if (!response.ok) return null
+    const bytes = await response.arrayBuffer()
+    return await pdfDoc.embedJpg(bytes)
+  } catch {
+    return null
+  }
+}
+
 export async function generateCreditRequestPdf(
   values: CreditRequestValues,
 ): Promise<Uint8Array> {
@@ -877,10 +916,11 @@ export async function generateCreditRequestPdf(
   const regular = await pdfDoc.embedFont(StandardFonts.Helvetica)
   const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold)
   const fonts: PdfFonts = { regular, bold }
+  const logo = await embedInstitutionLogo(pdfDoc)
 
   const pageOne = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
   const pageTwo = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-  drawPageOne(pageOne, values, fonts)
+  drawPageOne(pageOne, values, fonts, logo)
   drawPageTwo(pageTwo, values, fonts)
 
   return pdfDoc.save()
