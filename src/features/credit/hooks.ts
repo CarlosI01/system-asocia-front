@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { creditApi } from '@/features/credit/api'
+import { creditApi, type SubmitOfficialCreditRequestInput } from '@/features/credit/api'
 import { useQueryScope } from '@/lib/queryScope'
 import { newIdempotencyKey } from '@/lib/idempotency'
 
@@ -27,6 +27,14 @@ export function useCreditWindowMembers() {
     queryKey: creditKeys.windowMembers(scope),
     queryFn: ({ signal }) => creditApi.windowMembers(signal),
     select: (response) => response.data,
+  })
+}
+
+export function useSubmitOfficialCreditRequest() {
+  const invalidate = useInvalidateCredit()
+  return useMutation({
+    mutationFn: (input: SubmitOfficialCreditRequestInput) => creditApi.submitOfficialRequest(input),
+    onSuccess: invalidate,
   })
 }
 

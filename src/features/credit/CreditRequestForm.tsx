@@ -9,6 +9,7 @@ import {
   FileText,
   Package,
   RotateCcw,
+  Send,
   ShieldCheck,
   UserRound,
   Users,
@@ -27,7 +28,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui'
-import { useCreditWindowMembers } from '@/features/credit/hooks'
+import { useCreditWindowMembers, useSubmitOfficialCreditRequest } from '@/features/credit/hooks'
 import {
   creditRequestPdfFileName,
   generateCreditRequestPdf,
@@ -172,6 +173,7 @@ function calculateAge(birthDate: string | null): string {
 
 export default function CreditRequestForm() {
   const membersQuery = useCreditWindowMembers()
+  const submitOfficialRequest = useSubmitOfficialCreditRequest()
   const [selectedMemberId, setSelectedMemberId] = useState('')
   const memberDetail = useMemberDetail(selectedMemberId || null)
   const prefilledMemberRef = useRef<string | null>(null)
@@ -179,6 +181,9 @@ export default function CreditRequestForm() {
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [submitSuccess, setSubmitSuccess] = useState('')
 
   useEffect(() => {
     const detail = memberDetail.data
@@ -261,6 +266,8 @@ export default function CreditRequestForm() {
     setSelectedMemberId(memberId)
     setError('')
     setSuccess('')
+    setSubmitError('')
+    setSubmitSuccess('')
   }
 
   function resetForm() {
@@ -269,6 +276,8 @@ export default function CreditRequestForm() {
     setValues(createInitialValues())
     setError('')
     setSuccess('')
+    setSubmitError('')
+    setSubmitSuccess('')
   }
 
   async function handleGenerate() {
@@ -323,6 +332,62 @@ export default function CreditRequestForm() {
     }
   }
 
+  async function handleSubmitToCommittee() {
+    setSubmitError('')
+    setSubmitSuccess('')
+    if (!selectedMemberId) {
+      setSubmitError('Selecciona un socio registrado para enviar la solicitud a la Mesa de Crédito.')
+      return
+    }
+    const amount = values.monto_solicitado.trim()
+    if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+      setSubmitError('Ingresa un monto solicitado válido (mayor a cero, hasta dos decimales).')
+      return
+    }
+    const termDigits = values.plazo.trim().match(/^\d+/)?.[0] ?? ''
+    const termMonths = Number(termDigits)
+    if (!Number.isInteger(termMonths) || termMonths < 1) {
+      setSubmitError('Ingresa el plazo en meses (número entero, ej. 12).')
+      return
+    }
+    const modalidadPago =
+      values.forma_pago_prestamo === 'intereses_mensuales'
+        ? 'SOLO_INTERES'
+        : values.forma_pago_prestamo === 'capital_mas_interes'
+          ? 'CAPITAL_MAS_INTERES'
+          : null
+    if (!modalidadPago) {
+      setSubmitError('Selecciona la forma de pago del préstamo en la sección 3.')
+      return
+    }
+    const purpose = values.destino_credito.trim()
+    if (purpose.length < 3) {
+      setSubmitError('Describe el destino del crédito en la sección 2.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const response = await submitOfficialRequest.mutateAsync({
+        memberId: selectedMemberId,
+        tipoCredito: values.tipo_credito || undefined,
+        amount,
+        termMonths,
+        modalidadPago,
+        purpose,
+      })
+      const saved = response.data
+      setSubmitSuccess(
+        `Solicitud ${saved.applicationCode} guardada y enviada a la Mesa de Crédito (${statusLabel(saved.status)}). ` +
+          `Dictamen: ${saved.viability.viable ? 'Viable' : 'No viable'} · Tasa aplicada: ${saved.tasaInteresVigente}% mensual.`,
+      )
+    } catch (caught) {
+      setSubmitError(getErrorMessage(caught))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const members = membersQuery.data ?? []
   const isTransfer = values.desembolso === 'transferencia'
   const solicitanteRequiresSpouse = requiresSpouse(values.solicitante_estado_civil)
@@ -343,13 +408,21 @@ export default function CreditRequestForm() {
               <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--muted-foreground)]">
                 Complete las 6 secciones de la plantilla oficial. Al seleccionar un socio se
                 precargan sus datos disponibles y puede editarlos antes de generar el documento PDF
-                A4 de 2 páginas.
+                A4 de 2 páginas o guardar y enviar la solicitud a la Mesa de Crédito.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" icon={<RotateCcw size={15} />} onClick={resetForm}>
               Limpiar formulario
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<Send size={15} />}
+              loading={submitting}
+              onClick={() => void handleSubmitToCommittee()}
+            >
+              Guardar y enviar a Mesa de Crédito
             </Button>
             <Button
               icon={<Download size={15} />}
@@ -364,6 +437,8 @@ export default function CreditRequestForm() {
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       {success ? <Alert tone="success">{success}</Alert> : null}
+      {submitError ? <Alert tone="error">{submitError}</Alert> : null}
+      {submitSuccess ? <Alert tone="success">{submitSuccess}</Alert> : null}
 
       <SectionCard
         title="Encabezado de la solicitud"
@@ -842,13 +917,22 @@ export default function CreditRequestForm() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           <p className="max-w-xl text-xs leading-relaxed text-[var(--muted-foreground)]">
-            El botón <strong className="text-[var(--foreground)]">Generar documento</strong>{' '}
-            descarga un archivo PDF real de 2 páginas A4 con la plantilla oficial de la Caja de
-            Ahorro Innovación del Agro.
+            <strong className="text-[var(--foreground)]">Generar documento</strong> descarga el PDF
+            real de 2 páginas A4 con la plantilla oficial de la Caja de Ahorro Innovación del Agro.{' '}
+            <strong className="text-[var(--foreground)]">Guardar y enviar a Mesa de Crédito</strong>{' '}
+            registra la solicitud en el sistema para su dictamen y aprobación.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" icon={<RotateCcw size={15} />} onClick={resetForm}>
               Limpiar formulario
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<Send size={15} />}
+              loading={submitting}
+              onClick={() => void handleSubmitToCommittee()}
+            >
+              Guardar y enviar a Mesa de Crédito
             </Button>
             <Button
               icon={<Download size={15} />}

@@ -79,6 +79,7 @@ import {
   todayIso,
 } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
+import { cn } from '@/lib/utils'
 import {
   buildCreditApprovedWhatsAppMessage,
   creditModalityLabel,
@@ -149,6 +150,24 @@ function contextBadgeClass(value: string | null | undefined): string {
   return value === 'CAPITAL_MAS_INTERES' || value === 'SOLO_INTERES'
     ? 'inline-flex items-center rounded-full bg-[#f0eef8] px-2 py-0.5 text-[10.5px] font-semibold text-[#61508f] ring-1 ring-inset ring-[#e1dcf0]'
     : ''
+}
+
+function ViabilityBadge({
+  viability,
+}: {
+  viability: CreditAdminApplication['viability']
+}) {
+  if (!viability) return <Badge tone="gray">Sin dictamen</Badge>
+  return (
+    <div className="flex flex-col items-start gap-1" title={viability.reasons.join(' ')}>
+      <Badge tone={viability.viable ? 'green' : 'red'}>
+        {viability.viable ? 'Viable' : 'No viable'}
+      </Badge>
+      <span className="text-[10.5px] font-medium text-slate-600">
+        Antigüedad: {viability.monthsAsMember}/{viability.minMembershipMonths} meses
+      </span>
+    </div>
+  )
 }
 
 export default function CreditAdminPage() {
@@ -276,6 +295,11 @@ function CommitteeTab() {
         </div>
       ),
     },
+    {
+      key: 'viability',
+      header: 'Viabilidad',
+      cell: (row) => <ViabilityBadge viability={row.viability} />,
+    },
     { key: 'date', header: 'Recibida', cell: (row) => dateOnly(row.createdAt) },
     {
       key: 'action',
@@ -339,6 +363,11 @@ function CommitteeTab() {
       },
     },
     {
+      key: 'viability',
+      header: 'Viabilidad',
+      cell: (row) => <ViabilityBadge viability={row.viability} />,
+    },
+    {
       key: 'status',
       header: 'Estado actual',
       cell: (row) => <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>,
@@ -393,7 +422,7 @@ function CommitteeTab() {
           <Card>
             <CardHeader
               title="Solicitudes recibidas · pendientes de dictamen"
-              description="Solo solicitudes en estado RECIBIDA_COMITE. Al aprobar, se remiten a Gerencia; al rechazar, requieren motivo obligatorio."
+              description="Solicitudes en estado RECIBIDA_COMITE con su dictamen de viabilidad (antigüedad mínima 3 meses). Al aprobar se crea el crédito formal con tasa congelada y se remite a Gerencia; al rechazar, se exige motivo."
               icon={<ShieldCheck size={16} />}
               actions={<Badge tone="amber">{pendientes.length} pendientes</Badge>}
             />
@@ -409,7 +438,7 @@ function CommitteeTab() {
           <Card>
             <CardHeader
               title="Historial dictaminado por el Comité"
-              description="Solicitudes que ya recibieron dictamen del Comité (aprobadas y remitidas a Gerencia o rechazadas)."
+              description="Solicitudes que ya recibieron dictamen (aprobadas con crédito formal generado o rechazadas)."
               icon={<ScrollText size={16} />}
               actions={<Badge tone="gray">{historial.length} registros</Badge>}
             />
@@ -1108,7 +1137,7 @@ function ApplicationDetailModal({
           setPanel(null)
           setFeedback(
             decision === 'approve'
-              ? 'Solicitud aprobada en Comité y remitida a Gerencia (EN_REVISION_GERENCIA).'
+              ? 'Solicitud aprobada en Mesa de Crédito: crédito formal creado con tasa congelada (visible en Nómina y Cronograma) y remitida a Gerencia (EN_REVISION_GERENCIA).'
               : 'Solicitud rechazada en Comité con el motivo registrado (RECHAZADA_COMITE).',
           )
         },
@@ -1213,6 +1242,82 @@ function ApplicationDetailModal({
               <p className="mt-1 font-semibold">{application.product.name}</p>
             </div>
           </div>
+
+          {application.viability ? (
+            <div
+              className={cn(
+                'rounded-xl border-2 p-3',
+                application.viability.viable
+                  ? 'border-[#2f855a] bg-[#f0fdf4]'
+                  : 'border-[#c53030] bg-[#fef2f2]',
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-800">
+                    Dictamen de viabilidad
+                  </p>
+                  <Badge tone={application.viability.viable ? 'green' : 'red'}>
+                    {application.viability.viable ? 'Viable' : 'No viable'}
+                  </Badge>
+                </div>
+                {application.tasaInteresVigente ? (
+                  <Badge tone="blue">
+                    Tasa vigente: {application.tasaInteresVigente}% mensual
+                  </Badge>
+                ) : null}
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] font-medium text-slate-900 sm:grid-cols-5">
+                <span>
+                  Estado: <strong>{statusLabel(application.viability.memberStatus)}</strong>
+                </span>
+                <span>
+                  Antigüedad:{' '}
+                  <strong>
+                    {number(application.viability.monthsAsMember)}/
+                    {number(application.viability.minMembershipMonths)} meses
+                  </strong>
+                </span>
+                <span>
+                  Ahorro: <strong>{money(application.viability.savingsTotal)}</strong>
+                </span>
+                <span>
+                  Aportes:{' '}
+                  <strong>
+                    {money(application.viability.paidDues)}/{money(application.viability.expectedDues)}
+                  </strong>
+                </span>
+                <span>
+                  Créditos:{' '}
+                  <strong>
+                    {number(application.viability.activeLoans)} activos ·{' '}
+                    {number(application.viability.overdueLoans)} vencidos
+                  </strong>
+                </span>
+              </div>
+              {application.viability.reasons.length > 0 ? (
+                <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px] font-medium text-[#8b1e1e]">
+                  {application.viability.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {application.loan ? (
+            <div className="rounded-lg border border-[#cfe6da] bg-[#f2f9f5] p-3 text-[11.5px] font-medium text-slate-900">
+              Crédito formal <strong>{application.loan.loanNumber}</strong> · Estado{' '}
+              <Badge tone={statusTone(application.loan.status)}>
+                {statusLabel(application.loan.status)}
+              </Badge>{' '}
+              {application.loan.tasaInteresAplicada ? (
+                <>
+                  · Tasa congelada <strong>{application.loan.tasaInteresAplicada}% mensual</strong>
+                </>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="rounded-lg border border-[var(--border)] bg-white p-3">
             <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
@@ -1347,10 +1452,13 @@ function ApplicationDetailModal({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-                    Resumen del crédito desembolsado
+                    Crédito formal generado
                   </p>
                   <p className="text-[11px] text-[var(--muted-foreground)]">
                     {application.loan?.loanNumber} · {modalityLabel(application.loan?.modalidadPago)}
+                    {application.loan?.tasaInteresAplicada
+                      ? ` · Tasa congelada ${application.loan.tasaInteresAplicada}% mensual`
+                      : ''}
                   </p>
                 </div>
                 <Button size="sm" variant="secondary" icon={<Receipt size={13} />} onClick={() => setLoanModalOpen(true)}>

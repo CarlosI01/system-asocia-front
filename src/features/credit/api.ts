@@ -141,6 +141,51 @@ export type CreditChecklistItem = {
   document: CreditApplicationDocument | null
 }
 
+export type CreditViability = {
+  viable: boolean
+  reasons: string[]
+  memberStatus: string
+  joinedOn: string
+  monthsAsMember: number
+  minMembershipMonths: number
+  savingsTotal: string
+  hasSavings: boolean
+  paidDues: string
+  expectedDues: string
+  paidDuesCount?: number
+  pendingDues: number
+  overdueDues: number
+  activeLoans: number
+  activeOrApprovedLoans: number
+  overdueLoans: number
+  overdueInstallments: number
+}
+
+export type OfficialCreditRequestResult = {
+  applicationId: string
+  applicationCode: string
+  status: string
+  memberId: string
+  productName: string
+  modalidadPago: string
+  amount: string
+  termMonths: number
+  tasaInteresVigente: string
+  viability: CreditViability
+}
+
+export type SubmitOfficialCreditRequestInput = {
+  memberId: string
+  policyId?: string
+  productId?: string
+  tipoCredito?: string
+  amount: string
+  termMonths: number
+  modalidadPago: 'CAPITAL_MAS_INTERES' | 'SOLO_INTERES'
+  purpose: string
+  observations?: string
+}
+
 export type CreditApplicationDetail = CreditApplication & {
   publicObservations: string | null
   privateObservations: string | null
@@ -188,6 +233,8 @@ export type CreditApplicationDetail = CreditApplication & {
   checklist: CreditChecklistItem[]
   checklistComplete: boolean
   loan: CreditApplicationLoan | null
+  viability?: CreditViability | null
+  tasaInteresVigente?: string | null
 }
 
 export type CreditApplicationLoan = {
@@ -195,6 +242,7 @@ export type CreditApplicationLoan = {
   loanNumber: string
   status: string
   modalidadPago: string
+  tasaInteresAplicada?: string
   disbursedOn: string | null
   maturityOn: string | null
   amortizationMethod: string
@@ -241,6 +289,8 @@ export type CreditAdminApplication = CreditApplication & {
   committeeDecision?: CreditDecision | null
   decisions?: CreditDecision[]
   loan?: CreditLoanSummary | null
+  viability?: CreditViability | null
+  tasaInteresVigente?: string | null
 }
 
 export type CreditAdminApplicationDetail = CreditApplicationDetail & {
@@ -431,6 +481,12 @@ export const creditApi = {
   // --------- Flujo administrativo: Comité → Gerencia ---------
   windowMembers(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CreditWindowMember[]>>('/credit/window/members', { signal })
+  },
+  submitOfficialRequest(input: SubmitOfficialCreditRequestInput) {
+    return apiClient.post<ApiEnvelope<OfficialCreditRequestResult>>(
+      '/credit/request-form/applications',
+      input,
+    )
   },
   committeeApplications(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CommitteeApplicationsResponse>>('/credit/committee/applications', { signal })
