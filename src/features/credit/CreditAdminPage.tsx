@@ -53,6 +53,7 @@ import {
   useLoanSchedule,
   useManagementApplications,
   useManagementReview,
+  useNominaCuotas,
   useReceiveCreditWindowApplication,
   useSetCreditPolicyStatus,
   useUpdateCreditPolicy,
@@ -67,6 +68,7 @@ import type {
   CreditWindowMember,
   LoanDetail,
   LoanInstallment,
+  NominaCuota,
 } from '@/features/credit/api'
 import { dateOnly, dateTime, money, number, percent, statusLabel, statusTone, todayIso } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
@@ -78,12 +80,35 @@ import {
 import { useAuthStore } from '@/stores/useAuthStore'
 import CreditRequestForm from '@/features/credit/CreditRequestForm'
 
-type AdminTab = 'solicitud' | 'ventanilla' | 'comite' | 'gerencia' | 'catalogo'
+type AdminTab = 'solicitud' | 'ventanilla' | 'comite' | 'gerencia' | 'nomina' | 'catalogo'
 type DetailMode = 'ventanilla' | 'comite' | 'gerencia'
 
+function installmentStatusLabel(status: string): string {
+  switch (status) {
+    case 'paid':
+      return 'Pagada'
+    case 'overdue':
+      return 'Vencida'
+    case 'partial':
+      return 'Parcial'
+    case 'waived':
+      return 'Exonerada'
+    default:
+      return 'Pendiente'
+  }
+}
+
+function installmentStatusTone(status: string): 'green' | 'red' | 'amber' | 'gray' {
+  if (status === 'paid') return 'green'
+  if (status === 'overdue') return 'red'
+  if (status === 'partial') return 'amber'
+  if (status === 'waived') return 'gray'
+  return 'amber'
+}
+
 const MODALITY_OPTIONS = [
-  { value: 'CAPITAL_MAS_INTERES', label: 'Capital + interés' },
-  { value: 'SOLO_INTERES', label: 'Solo interés' },
+  { value: 'CAPITAL_MAS_INTERES', label: 'Capital + interés sobre saldo' },
+  { value: 'SOLO_INTERES', label: 'Interés mensual (capital al final)' },
 ] as const
 
 const CHECKLIST_DEFS: Array<{ type: CreditChecklistType; label: string; hint: string }> = [
@@ -116,7 +141,7 @@ const WINDOW_STATUS_FILTERS = [
 
 function modalityLabel(value: string | null | undefined): string {
   if (!value) return '—'
-  return value === 'SOLO_INTERES' ? 'Solo interés' : 'Capital + interés'
+  return statusLabel(value)
 }
 
 function decisionStageLabel(stage: string): string {
@@ -153,6 +178,9 @@ export default function CreditAdminPage() {
   const canManagement = useAuthStore((state) =>
     state.canAny(['loans.presidency_approve', 'loans.disburse']),
   )
+  const canNomina = useAuthStore((state) =>
+    state.canAny(['loans.read', 'loans.collect', 'loans.apply']),
+  )
   const canCatalog = useAuthStore((state) => state.can('loans.policy'))
 
   const tabs = useMemo<Array<{ key: AdminTab; label: string; icon: ReactNode }>>(() => {
@@ -172,11 +200,14 @@ export default function CreditAdminPage() {
     if (canManagement) {
       items.push({ key: 'gerencia', label: '3. Gerencia y Desembolso', icon: <HandCoins size={14} /> })
     }
+    if (canNomina) {
+      items.push({ key: 'nomina', label: 'Nómina de cobros', icon: <Receipt size={14} /> })
+    }
     if (canCatalog) {
       items.push({ key: 'catalogo', label: '4. Catálogo de Créditos', icon: <ScrollText size={14} /> })
     }
     return items
-  }, [canWindow, canCommittee, canManagement, canCatalog])
+  }, [canWindow, canCommittee, canManagement, canNomina, canCatalog])
 
   const [requestedTab, setRequestedTab] = useState<AdminTab>('ventanilla')
   const activeTab = tabs.some((item) => item.key === requestedTab) ? requestedTab : tabs[0]?.key ?? null
@@ -215,6 +246,7 @@ export default function CreditAdminPage() {
       {activeTab === 'ventanilla' ? <WindowTab /> : null}
       {activeTab === 'comite' ? <CommitteeTab /> : null}
       {activeTab === 'gerencia' ? <ManagementTab /> : null}
+      {activeTab === 'nomina' ? <NominaTab /> : null}
       {activeTab === 'catalogo' ? <CatalogTab /> : null}
     </div>
   )
@@ -926,6 +958,193 @@ function CommitteeTab() {
           mode="comite"
           onClose={() => setDetailId(null)}
         />
+      ) : null}
+    </div>
+  )
+}
+
+/* ======================================================================== */
+/* Nómina de cobros: cuotas por cobrar y saldo de capital pendiente         */
+/* ======================================================================== */
+
+function NominaTab() {
+  const [page, setPage] = useState(1)
+  const [status, setStatus] = useState<'por_cobrar' | 'overdue' | 'paid' | 'all'>('por_cobrar')
+  const [loanModalId, setLoanModalId] = useState<string | null>(null)
+  const query = useNominaCuotas({ page, limit: 25, status })
+  const rows = query.data?.data ?? []
+  const meta = query.data?.meta
+
+  const columns: Array<Column<NominaCuota>> = [
+    {
+      key: 'member',
+      header: 'Socio',
+      cell: (row) => (
+        <div className="min-w-0">
+          <p className="truncate font-semibold text-slate-950">{row.member.name}</p>
+          <p className="text-[11px] text-slate-600">
+            {row.member.memberCode} · {row.loanNumber}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'modality',
+      header: 'Modalidad',
+      cell: (row) => (
+        <Badge tone="violet">{modalityLabel(row.modalidadPago)}</Badge>
+      ),
+    },
+    {
+      key: 'installment',
+      header: 'Cuota # / Plazo',
+      cell: (row) => (
+        <div>
+          <p className="font-semibold text-slate-950">
+            {row.installmentNo} / {row.termMonths}
+          </p>
+          <p className="text-[11px] text-slate-600">Vence {dateOnly(row.dueOn)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'principal',
+      header: 'Capital de la cuota',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      cell: (row) => (
+        <span className="tabular-nums text-slate-950">{money(row.plannedPrincipal)}</span>
+      ),
+    },
+    {
+      key: 'interest',
+      header: 'Interés de la cuota',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      cell: (row) => (
+        <span className="tabular-nums text-slate-950">{money(row.plannedInterest)}</span>
+      ),
+    },
+    {
+      key: 'payment',
+      header: 'Total a pagar este mes',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      cell: (row) => (
+        <div>
+          <p className="font-bold tabular-nums text-slate-950">{money(row.plannedPayment)}</p>
+          {Number(row.paidPayment) > 0 && row.status !== 'paid' ? (
+            <p className="text-[11px] text-slate-600">
+              Pendiente: {money(row.pendingPayment)}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'closing',
+      header: 'Saldo de capital que le falta',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      cell: (row) => (
+        <span className="font-semibold tabular-nums text-[var(--green-dark)]">
+          {money(row.closingPrincipal)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Estado',
+      cell: (row) => (
+        <Badge tone={installmentStatusTone(row.status)}>
+          {installmentStatusLabel(row.status)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'action',
+      header: '',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      cell: (row) => (
+        <Button size="sm" variant="secondary" onClick={() => setLoanModalId(row.loanId)}>
+          Ver crédito
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Total por cobrar"
+          value={meta ? money(meta.pendingAmount) : '…'}
+          tone="green"
+          icon={<Wallet size={15} />}
+          hint="Capital + interés pendiente en las cuotas filtradas"
+        />
+        <StatCard
+          label="Cuotas vencidas"
+          value={meta ? number(meta.overdueCount) : '…'}
+          tone={meta && meta.overdueCount > 0 ? 'red' : 'green'}
+          icon={<CalendarDays size={15} />}
+          hint={meta ? `Monto vencido: ${money(meta.overdueAmount)}` : undefined}
+        />
+        <StatCard
+          label="Cuotas listadas"
+          value={meta ? number(meta.total) : '…'}
+          tone="blue"
+          icon={<Receipt size={15} />}
+          hint="Nómina de cuotas según el filtro seleccionado"
+        />
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Nómina de cuotas por cobrar"
+          description="Capital, interés, total a pagar y saldo de capital restante por cada cuota del crédito."
+          icon={<Receipt size={16} />}
+          actions={<Badge tone="gray">{meta ? `${number(meta.total)} cuotas` : '…'}</Badge>}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+          <Select
+            className="w-auto min-w-48"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value as typeof status)
+              setPage(1)
+            }}
+            aria-label="Filtrar nómina por estado"
+          >
+            <option value="por_cobrar">Por cobrar (pendientes y vencidas)</option>
+            <option value="overdue">Solo vencidas</option>
+            <option value="paid">Pagadas</option>
+            <option value="all">Todas las cuotas</option>
+          </Select>
+          <span className="text-[11.5px] text-slate-600">
+            El saldo de capital restante corresponde al capital que queda pendiente después de esa cuota.
+          </span>
+        </div>
+        {query.isError ? (
+          <ErrorState message={getErrorMessage(query.error)} onRetry={() => query.refetch()} />
+        ) : (
+          <>
+            <DataTable
+              columns={columns}
+              rows={rows}
+              rowKey={(row) => row.id}
+              loading={query.isPending}
+              emptyTitle="Sin cuotas en la nómina"
+              emptyDescription="Cuando existan créditos desembolsados, aquí verás sus cuotas por cobrar y saldos pendientes."
+            />
+            <Pagination meta={meta} onChange={setPage} />
+          </>
+        )}
+      </Card>
+
+      {loanModalId ? (
+        <LoanScheduleModal loanId={loanModalId} onClose={() => setLoanModalId(null)} />
       ) : null}
     </div>
   )
@@ -1657,41 +1876,64 @@ function ApplicationDetailModal({
 }
 
 function LoanSummaryCards({ loan }: { loan: LoanDetail }) {
+  const totalPaid =
+    loan.summary.totalPaid ??
+    money(Number(loan.summary.paidPrincipal) + Number(loan.summary.paidInterest))
   return (
-    <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-3 lg:grid-cols-6">
-      <SummaryTile label="Total prestado" value={money(loan.principalOriginal)} />
-      <SummaryTile label="Capital pagado" value={money(loan.summary.paidPrincipal)} />
-      <SummaryTile label="Interés pagado" value={money(loan.summary.paidInterest)} />
-      <SummaryTile label="Saldo pendiente" value={money(loan.totalOutstanding)} tone="amber" />
-      <SummaryTile
-        label="Cuotas pagadas"
-        value={`${loan.summary.paidInstallments}/${loan.summary.installments}`}
-      />
-      <SummaryTile
-        label="Cuotas vencidas"
-        value={number(loan.summary.overdueInstallments)}
-        tone={loan.summary.overdueInstallments > 0 ? 'red' : 'green'}
-      />
+    <div className="space-y-2 text-[11.5px]">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <SummaryTile label="Total prestado" value={money(loan.principalOriginal)} />
+        <SummaryTile
+          label="Total intereses proyectados"
+          value={money(loan.summary.totalInterest)}
+          tone="green"
+        />
+        <SummaryTile
+          label="Total ya pagado (capital + interés)"
+          value={money(totalPaid)}
+          tone="green"
+        />
+        <SummaryTile
+          label="Saldo restante pendiente"
+          value={money(loan.summary.remainingPayable ?? loan.totalOutstanding)}
+          tone="amber"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <SummaryTile label="Capital pendiente" value={money(loan.principalOutstanding)} />
+        <SummaryTile
+          label="Interés pendiente proyectado"
+          value={money(loan.summary.remainingInterest)}
+        />
+        <SummaryTile
+          label="Cuotas pagadas"
+          value={`${loan.summary.paidInstallments}/${loan.summary.installments}`}
+        />
+        <SummaryTile
+          label="Cuotas vencidas"
+          value={number(loan.summary.overdueInstallments)}
+          tone={loan.summary.overdueInstallments > 0 ? 'red' : 'green'}
+        />
+      </div>
     </div>
   )
 }
 
 function SummaryFromList({ loan }: { loan: CreditLoanSummary | null }) {
   if (!loan) return null
+  const paidTotal =
+    loan.totalPaid ??
+    money(Number(loan.paidPrincipal ?? 0) + Number(loan.paidInterest ?? 0))
   return (
     <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-3 lg:grid-cols-6">
       <SummaryTile label="Total prestado" value={money(loan.principalOriginal)} />
       <SummaryTile label="Capital pagado" value={money(loan.paidPrincipal ?? '0.00')} />
       <SummaryTile label="Interés pagado" value={money(loan.paidInterest ?? '0.00')} />
+      <SummaryTile label="Total pagado" value={money(paidTotal)} tone="green" />
       <SummaryTile label="Saldo pendiente" value={money(loan.totalOutstanding)} tone="amber" />
       <SummaryTile
         label="Cuotas pagadas"
         value={`${loan.paidInstallments ?? 0}/${loan.installments ?? 0}`}
-      />
-      <SummaryTile
-        label="Cuotas vencidas"
-        value={number(loan.overdueInstallments ?? 0)}
-        tone={(loan.overdueInstallments ?? 0) > 0 ? 'red' : 'green'}
       />
     </div>
   )
@@ -1885,27 +2127,53 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
   const loan = useCreditLoan(loanId)
   const schedule = useLoanSchedule(loanId)
 
+  const termMonths = loan.data?.termMonths ?? schedule.data?.data.length ?? 0
   const columns: Array<Column<LoanInstallment>> = [
-    { key: 'no', header: '#', cell: (row) => row.installmentNo },
-    { key: 'due', header: 'Vence', cell: (row) => dateOnly(row.dueOn) },
+    {
+      key: 'no',
+      header: 'Cuota # / Plazo',
+      cell: (row) => (
+        <div>
+          <p className="font-semibold">
+            {row.installmentNo} / {termMonths}
+          </p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">
+            Vence {dateOnly(row.dueOn)}
+          </p>
+        </div>
+      ),
+    },
     {
       key: 'principal',
-      header: 'Capital',
+      header: 'Capital de la cuota',
       cell: (row) => <span className="tabular-nums">{money(row.plannedPrincipal)}</span>,
       className: 'text-right',
       headerClassName: 'text-right',
     },
     {
       key: 'interest',
-      header: 'Interés',
+      header: 'Interés de la cuota',
       cell: (row) => <span className="tabular-nums">{money(row.plannedInterest)}</span>,
       className: 'text-right',
       headerClassName: 'text-right',
     },
     {
       key: 'payment',
-      header: 'Total cuota',
-      cell: (row) => <span className="font-semibold tabular-nums">{money(row.plannedPayment)}</span>,
+      header: 'Total a pagar este mes',
+      cell: (row) => (
+        <span className="font-semibold tabular-nums">{money(row.plannedPayment)}</span>
+      ),
+      className: 'text-right',
+      headerClassName: 'text-right',
+    },
+    {
+      key: 'closing',
+      header: 'Saldo de capital que le falta',
+      cell: (row) => (
+        <span className="font-semibold tabular-nums text-[var(--green-dark)]">
+          {money(row.closingPrincipal)}
+        </span>
+      ),
       className: 'text-right',
       headerClassName: 'text-right',
     },
@@ -1913,9 +2181,7 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
       key: 'paid',
       header: 'Pagado',
       cell: (row) => (
-        <span className="tabular-nums">
-          {money(Number(row.paidPrincipal) + Number(row.paidInterest))}
-        </span>
+        <span className="tabular-nums">{money(row.paidPayment)}</span>
       ),
       className: 'text-right',
       headerClassName: 'text-right',
@@ -1923,7 +2189,11 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
     {
       key: 'status',
       header: 'Estado',
-      cell: (row) => <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>,
+      cell: (row) => (
+        <Badge tone={installmentStatusTone(row.status)}>
+          {installmentStatusLabel(row.status)}
+        </Badge>
+      ),
     },
   ]
 
@@ -1947,7 +2217,21 @@ function LoanScheduleModal({ loanId, onClose }: { loanId: string; onClose: () =>
         <div className="space-y-4">
           <LoanSummaryCards loan={loan.data} />
 
-          <div className="grid gap-2 text-[11.5px] sm:grid-cols-3">
+          <div className="grid gap-2 text-[11.5px] sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+              <p className="text-[10.5px] text-[var(--muted-foreground)]">Socio</p>
+              <p className="mt-1 font-semibold">{loan.data.member.name}</p>
+              <p className="text-[10.5px] text-[var(--muted-foreground)]">
+                {loan.data.member.memberCode}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
+              <p className="text-[10.5px] text-[var(--muted-foreground)]">Modalidad</p>
+              <p className="mt-1 font-semibold">{modalityLabel(loan.data.modalidadPago)}</p>
+              <p className="text-[10.5px] text-[var(--muted-foreground)]">
+                {loan.data.termMonths} meses
+              </p>
+            </div>
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
               <p className="text-[10.5px] text-[var(--muted-foreground)]">Desembolsado el</p>
               <p className="mt-1 font-semibold">{dateOnly(loan.data.disbursedOn)}</p>

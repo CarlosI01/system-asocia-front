@@ -95,6 +95,21 @@ const tabs = [
   { key: 'loans', label: 'Préstamos', icon: <CreditCard size={14} /> },
 ]
 
+function installmentStatusLabel(status: string): string {
+  switch (status) {
+    case 'paid':
+      return 'Pagada'
+    case 'overdue':
+      return 'Vencida'
+    case 'partial':
+      return 'Parcial'
+    case 'waived':
+      return 'Exonerada'
+    default:
+      return 'Pendiente'
+  }
+}
+
 export default function CreditPage() {
   const [tab, setTab] = useState('policies')
   const [policyOpen, setPolicyOpen] = useState(false)
@@ -860,16 +875,22 @@ function LoanDetailModal({ loanId, onClose }: { loanId: string; onClose: () => v
     )?.value ?? null
 
   return (
-    <Modal open onClose={onClose} title={loan.data ? `${loan.data.loanNumber} · ${statusLabel(loan.data.status)}` : 'Crédito'} description={loan.data ? `${loan.data.member.name} · ${loan.data.member.memberCode} · ${statusLabel(loan.data.amortizationMethod)}` : undefined} size="xl">
+    <Modal open onClose={onClose} title={loan.data ? `${loan.data.loanNumber} · ${statusLabel(loan.data.status)}` : 'Crédito'} description={loan.data ? `${loan.data.member.name} · ${loan.data.member.memberCode} · ${statusLabel(loan.data.modalidadPago)}` : undefined} size="xl">
       {loan.isPending ? <LoadingState /> : loan.isError ? <ErrorState message={getErrorMessage(loan.error)} onRetry={() => loan.refetch()} /> : loan.data ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
-            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Capital original</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.principalOriginal)}</p></div>
-            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Capital pendiente</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.principalOutstanding)}</p></div>
-            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Interés pendiente</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.interestOutstanding)}</p></div>
-            <div className="rounded-lg border border-[#eeddbe] bg-[#fbf3e5] p-3"><p className="text-[10.5px] text-[#8f6a2e]">Total pendiente</p><p className="mt-1 font-semibold text-[#94651f] tabular-nums">{money(loan.data.totalOutstanding)}</p></div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Total prestado</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.principalOriginal)}</p></div>
+            <div className="rounded-lg border border-[#cfe6da] bg-[#f2f9f5] p-3"><p className="text-[10.5px] text-[#3f6b58]">Total intereses proyectados</p><p className="mt-1 font-semibold text-[#1b6b4a] tabular-nums">{money(loan.data.summary.totalInterest)}</p></div>
+            <div className="rounded-lg border border-[#cfe6da] bg-[#f2f9f5] p-3"><p className="text-[10.5px] text-[#3f6b58]">Total ya pagado (capital + interés)</p><p className="mt-1 font-semibold text-[#1b6b4a] tabular-nums">{money(loan.data.summary.totalPaid)}</p></div>
+            <div className="rounded-lg border border-[#eeddbe] bg-[#fbf3e5] p-3"><p className="text-[10.5px] text-[#8f6a2e]">Saldo restante pendiente</p><p className="mt-1 font-semibold text-[#94651f] tabular-nums">{money(loan.data.summary.remainingPayable ?? loan.data.totalOutstanding)}</p></div>
           </div>
-          <p className="text-xs text-[var(--muted-foreground)]">Cuotas: {loan.data.summary.paidInstallments}/{loan.data.summary.installments} pagadas · Próximo vencimiento {dateOnly(loan.data.summary.nextDueOn)}</p>
+          <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Socio</p><p className="mt-1 font-semibold">{loan.data.member.name} · {loan.data.member.memberCode}</p></div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Modalidad</p><p className="mt-1 font-semibold">{statusLabel(loan.data.modalidadPago)}</p></div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Capital pendiente</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.principalOutstanding)}</p></div>
+            <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3"><p className="text-[10.5px] text-[var(--muted-foreground)]">Interés pendiente proyectado</p><p className="mt-1 font-semibold tabular-nums">{money(loan.data.summary.remainingInterest)}</p></div>
+          </div>
+          <p className="text-xs text-[var(--muted-foreground)]">Cuotas: {loan.data.summary.paidInstallments}/{loan.data.summary.installments} pagadas · Próximo vencimiento {dateOnly(loan.data.summary.nextDueOn)} · Método: {statusLabel(loan.data.amortizationMethod)}</p>
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" icon={<HandCoins size={14} />} onClick={() => setPayOpen(true)}>Registrar pago</Button>
@@ -882,7 +903,9 @@ function LoanDetailModal({ loanId, onClose }: { loanId: string; onClose: () => v
           {pay.isError ? <Alert tone="error">{getErrorMessage(pay.error)}</Alert> : null}
 
           <div>
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Cronograma</p>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Cronograma · Socio: {loan.data.member.name} ({loan.data.member.memberCode}) · Modalidad: {statusLabel(loan.data.modalidadPago)} · Plazo: {loan.data.termMonths} cuotas
+            </p>
             <LoanTable
               items={schedule.data?.data ?? []}
               loanNumber={loan.data.loanNumber}
@@ -1031,9 +1054,9 @@ function LoanTable({
 
   return (
     <div className="max-h-64 overflow-auto rounded-xl border border-[var(--border)]">
-      <table className="w-full min-w-[760px] border-collapse text-left text-[12px] tabular-nums">
+      <table className="w-full min-w-[900px] border-collapse text-left text-[12px] tabular-nums">
         <thead className="sticky top-0 z-10 bg-[#f8faf9] text-[10px] uppercase tracking-[0.07em] text-[var(--muted-foreground)] shadow-[inset_0_-1px_0_var(--border)]">
-          <tr><th className="px-3 py-2.5 font-semibold">#</th><th className="px-3 py-2.5 font-semibold">Vence</th><th className="px-3 py-2.5 text-right font-semibold">Capital</th><th className="px-3 py-2.5 text-right font-semibold">Interés</th><th className="px-3 py-2.5 text-right font-semibold">Cuota</th><th className="px-3 py-2.5 font-semibold">Estado</th><th className="px-3 py-2.5 text-right font-semibold">Acciones</th></tr>
+          <tr><th className="px-3 py-2.5 font-semibold">#</th><th className="px-3 py-2.5 font-semibold">Vence</th><th className="px-3 py-2.5 text-right font-semibold">Capital de la cuota</th><th className="px-3 py-2.5 text-right font-semibold">Interés de la cuota</th><th className="px-3 py-2.5 text-right font-semibold">Total a pagar este mes</th><th className="px-3 py-2.5 text-right font-semibold">Saldo de capital que le falta</th><th className="px-3 py-2.5 font-semibold">Estado</th><th className="px-3 py-2.5 text-right font-semibold">Acciones</th></tr>
         </thead>
         <tbody>
           {items.map((item) => (
@@ -1043,9 +1066,10 @@ function LoanTable({
               <td className="px-3 py-2.5 text-right">{money(item.plannedPrincipal)}</td>
               <td className="px-3 py-2.5 text-right">{money(item.plannedInterest)}</td>
               <td className="px-3 py-2.5 text-right font-medium">{money(item.plannedPayment)}</td>
+              <td className="px-3 py-2.5 text-right font-semibold text-[var(--green-dark)]">{money(item.closingPrincipal)}</td>
               <td className="px-3 py-2.5">
                 <div className="flex flex-col gap-1">
-                  <Badge tone={item.status === 'paid' ? 'green' : item.status === 'overdue' ? 'red' : 'amber'}>{statusLabel(item.status)}</Badge>
+                  <Badge tone={item.status === 'paid' ? 'green' : item.status === 'overdue' ? 'red' : 'amber'}>{installmentStatusLabel(item.status)}</Badge>
                   {item.extensionRequest ? (
                     <span className="text-[10px] text-[var(--muted-foreground)]">
                       Prórroga: {statusLabel(item.extensionRequest.status)}

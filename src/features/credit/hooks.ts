@@ -10,6 +10,7 @@ export const creditKeys = {
   applications: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'applications', params] as const,
   application: (scope: string, id: string) => [...creditKeys.all(scope), 'application', id] as const,
   loans: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'loans', params] as const,
+  nomina: (scope: string, params: Record<string, unknown>) => [...creditKeys.all(scope), 'nomina', params] as const,
   loan: (scope: string, id: string) => [...creditKeys.all(scope), 'loan', id] as const,
   schedule: (scope: string, id: string) => [...creditKeys.all(scope), 'schedule', id] as const,
   accruals: (scope: string, id: string) => [...creditKeys.all(scope), 'accruals', id] as const,
@@ -113,6 +114,20 @@ export function useCreditApplication(applicationId: string | null) {
 export function useCreditLoans(params: { page: number; limit: number; status?: string; memberId?: string }) {
   const scope = useQueryScope()
   return useQuery({ queryKey: creditKeys.loans(scope, params), queryFn: ({ signal }) => creditApi.loans(params, signal) })
+}
+
+export function useNominaCuotas(params: {
+  page: number
+  limit: number
+  status?: string
+  loanId?: string
+  memberId?: string
+}) {
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: creditKeys.nomina(scope, params),
+    queryFn: ({ signal }) => creditApi.nomina(params, signal),
+  })
 }
 
 export function useCreditLoan(loanId: string | null) {

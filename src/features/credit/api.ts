@@ -229,6 +229,7 @@ export type CreditLoanSummary = {
   totalOutstanding: string
   paidPrincipal?: string
   paidInterest?: string
+  totalPaid?: string
   installments?: number
   paidInstallments?: number
   overdueInstallments?: number
@@ -328,6 +329,9 @@ export type LoanInstallment = {
   plannedPayment: string
   paidPrincipal: string
   paidInterest: string
+  paidPayment: string
+  pendingPayment: string
+  closingPrincipal: string
   status: string
   daysUntilDue?: number
   extensionRequest?: {
@@ -370,6 +374,9 @@ export type LoanDetail = CreditLoan & {
     totalInterest: string
     paidInterest: string
     paidPrincipal: string
+    totalPaid: string
+    remainingInterest: string
+    remainingPayable: string
     totalPayable: string
   }
   disbursement: {
@@ -399,6 +406,36 @@ export type LoanDetail = CreditLoan & {
 }
 
 export type CreditListResponse<T> = { data: T[]; meta: PaginationMeta; traceId?: string }
+
+export type NominaCuota = {
+  id: string
+  loanId: string
+  loanNumber: string
+  loanStatus: string
+  member: CreditMemberRef
+  modalidadPago: string
+  termMonths: number
+  loanPrincipalOutstanding: string
+  installmentNo: number
+  dueOn: string
+  daysUntilDue?: number
+  openingPrincipal: string
+  plannedPrincipal: string
+  plannedInterest: string
+  plannedPayment: string
+  paidPrincipal: string
+  paidInterest: string
+  paidPayment: string
+  pendingPayment: string
+  closingPrincipal: string
+  status: string
+}
+
+export type NominaMeta = PaginationMeta & {
+  pendingAmount: string
+  overdueCount: number
+  overdueAmount: string
+}
 
 export const creditApi = {
   policies(signal?: AbortSignal) {
@@ -503,6 +540,15 @@ export const creditApi = {
   },
   loans(params: { page: number; limit: number; status?: string; memberId?: string }, signal?: AbortSignal) {
     return apiClient.get<CreditListResponse<CreditLoan>>('/loans', { query: params, signal })
+  },
+  nomina(
+    params: { page: number; limit: number; status?: string; loanId?: string; memberId?: string },
+    signal?: AbortSignal,
+  ) {
+    return apiClient.get<{ data: NominaCuota[]; meta: NominaMeta; traceId?: string }>('/credit/nomina', {
+      query: params,
+      signal,
+    })
   },
   loan(loanId: string, signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<LoanDetail>>(`/loans/${loanId}`, { signal })

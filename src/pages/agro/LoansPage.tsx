@@ -47,12 +47,57 @@ const PAYMENT_METHODS = [
   { value: 'other', label: 'Otro' },
 ]
 
-function monthlyPayment(principal: number, annualRate: number, termMonths: number): number {
-  if (principal <= 0 || termMonths <= 0) return 0
-  const r = annualRate / 100 / 12
-  if (r === 0) return round2(principal / termMonths)
-  const factor = Math.pow(1 + r, termMonths)
-  return round2((principal * r * factor) / (factor - 1))
+function modalityLabel(value: string | null | undefined): string {
+  return value === 'SOLO_INTERES'
+    ? 'Interés mensual (capital al final)'
+    : 'Capital + interés sobre saldo'
+}
+
+/**
+ * Vista previa coherente con el backend:
+ * - CAPITAL_MAS_INTERES: sistema alemán (abono fijo a capital + interés sobre saldo).
+ * - SOLO_INTERES: interés mensual sobre el capital y capital al vencimiento.
+ */
+function loanPreview(
+  principal: number,
+  ratePercent: number,
+  ratePeriod: string | null | undefined,
+  termMonths: number,
+  modality: string | null | undefined,
+): { firstPayment: number; totalInterest: number; totalPayable: number; interestOnly: boolean } {
+  if (principal <= 0 || termMonths <= 0) {
+    return { firstPayment: 0, totalInterest: 0, totalPayable: 0, interestOnly: false }
+  }
+  const rate = ratePercent / 100 / (ratePeriod === 'monthly' ? 1 : 12)
+  const interestOnly = modality === 'SOLO_INTERES'
+
+  if (interestOnly) {
+    const monthlyInterest = round2(principal * rate)
+    const totalInterest = round2(monthlyInterest * termMonths)
+    return {
+      firstPayment: monthlyInterest,
+      totalInterest,
+      totalPayable: round2(principal + totalInterest),
+      interestOnly: true,
+    }
+  }
+
+  const basePrincipal = Math.floor((principal * 100) / termMonths) / 100
+  let remaining = principal
+  let totalInterest = 0
+  for (let index = 1; index <= termMonths; index += 1) {
+    const interest = round2(remaining * rate)
+    const principalPart = index === termMonths ? remaining : Math.min(basePrincipal, remaining)
+    totalInterest = round2(totalInterest + interest)
+    remaining = round2(remaining - principalPart)
+  }
+  const firstInterest = round2(principal * rate)
+  return {
+    firstPayment: round2(basePrincipal + firstInterest),
+    totalInterest,
+    totalPayable: round2(principal + totalInterest),
+    interestOnly: false,
+  }
 }
 
 function buildTermOptions(minTerm: number, maxTerm: number): number[] {
@@ -152,8 +197,15 @@ export default function LoansPage() {
   }, [policySnapshot?.id, policySnapshot])
 
   const simNumeric = Math.min(maxAmount > 0 ? maxAmount : Infinity, Math.max(0, parseAmount(simAmount)))
-  const simPayment = monthlyPayment(simNumeric, policyRate, simTerm)
-  const simTotal = round2(simPayment * simTerm)
+  const simPreview = loanPreview(
+    simNumeric,
+    policyRate,
+    policySnapshot?.interestRatePeriod,
+    simTerm,
+    policySnapshot?.modalidadPago,
+  )
+  const simPayment = simPreview.firstPayment
+  const simTotal = simPreview.totalPayable
   const creditLimit = eligibility?.eligible ? Number(eligibility.limits.finalMaximum) || 0 : 0
   const simExceedsLimit = eligibility?.eligible === true && simNumeric > creditLimit
   const canSimulateRequest =
@@ -176,14 +228,31 @@ export default function LoansPage() {
   const term = schedule.length || mainLoan?.termMonths || 0
   const paidCount = paidRows.length
   const progress = term > 0 ? (paidCount / term) * 100 : 0
-  const overdueTotal = round2(overdueRows.reduce((sum, row) => sum + Number(row.plannedPayment), 0))
+  const pendingOf = (row: (typeof schedule)[number]) =>
+    Number(
+      row.pendingPayment ??
+        Math.max(
+          Number(row.plannedPayment) - Number(row.paidPrincipal) - Number(row.paidInterest),
+          0,
+        ),
+    )
+  const overdueTotal = round2(overdueRows.reduce((sum, row) => sum + pendingOf(row), 0))
   const totalPaidPrincipal = round2(paidRows.reduce((sum, row) => sum + Number(row.paidPrincipal), 0))
   const totalPaidInterest = round2(paidRows.reduce((sum, row) => sum + Number(row.paidInterest), 0))
   const interestRemaining = round2(unpaidRows.reduce((sum, row) => sum + Number(row.plannedInterest), 0))
-  const totalRemaining = round2(unpaidRows.reduce((sum, row) => sum + Number(row.plannedPayment), 0))
+  const totalRemaining = round2(schedule.reduce((sum, row) => sum + pendingOf(row), 0))
   const totalCredit = round2(schedule.reduce((sum, row) => sum + Number(row.plannedPayment), 0))
-  const monthlyQuota = Number(schedule[0]?.plannedPayment ?? 0)
+  const monthlyQuota = Number(nextRow?.pendingPayment ?? nextRow?.plannedPayment ?? schedule[0]?.plannedPayment ?? 0)
   const totalOutstanding = Number(mainLoan?.totalOutstanding ?? totalRemaining) || totalRemaining
+  const totalProjectedInterest = round2(
+    Number(mainLoan?.summary?.totalInterest ?? interestRemaining + totalPaidInterest),
+  )
+  const totalPaid = round2(
+    Number(mainLoan?.summary?.totalPaid ?? totalPaidPrincipal + totalPaidInterest),
+  )
+  const remainingPayable = round2(
+    Number(mainLoan?.summary?.remainingPayable ?? totalRemaining),
+  )
   const currentApplication = mainLoan ? applications.find((app) => app.id === mainLoan.applicationId) : undefined
   const loanTitle = currentApplication?.product.name ?? 'Crédito de la Caja'
   const loanPurpose = currentApplication?.purpose ?? 'Financiamiento de la Caja de Ahorro'
@@ -251,7 +320,7 @@ export default function LoansPage() {
   /* ---------- Handlers ---------- */
   function openPayModal() {
     if (!mainLoan) return
-    const recommended = overdueTotal > 0 ? overdueTotal : Number(nextRow?.plannedPayment ?? totalOutstanding)
+    const recommended = overdueTotal > 0 ? overdueTotal : nextRow ? pendingOf(nextRow) : totalOutstanding
     setPayAmount(recommended.toFixed(2))
     setPayMethod('cash')
     setPayDate(today)
@@ -311,8 +380,14 @@ export default function LoansPage() {
   const requestPaymentPreview = useMemo(() => {
     const value = parseAmount(requestAmount)
     if (!value || value <= 0) return 0
-    return monthlyPayment(value, policyRate, Number(requestTerm) || 12)
-  }, [requestAmount, requestTerm, policyRate])
+    return loanPreview(
+      value,
+      policyRate,
+      policySnapshot?.interestRatePeriod,
+      Number(requestTerm) || 12,
+      policySnapshot?.modalidadPago,
+    ).firstPayment
+  }, [requestAmount, requestTerm, policyRate, policySnapshot?.interestRatePeriod, policySnapshot?.modalidadPago])
 
   const payValue = parseAmount(payAmount)
   const remainingAfterPay = Math.max(0, round2(totalOutstanding - (Number.isFinite(payValue) ? payValue : 0)))
@@ -339,6 +414,9 @@ export default function LoansPage() {
   const subtitle = isStaff
     ? `Crédito de ${memberName}. Consulta el cronograma real, registra pagos y evalúa nuevas solicitudes.`
     : 'Conoce el estado de tu crédito, revisa tu cronograma y simula el impulso que necesitas para seguir creciendo.'
+  const scheduleSubtitle = mainLoan
+    ? `Socio: ${memberName}${memberCode ? ` (${memberCode})` : ''} · ${modalityLabel(mainLoan.modalidadPago)} · Tasa ${Number(mainLoan.interestRatePercent).toFixed(2)}% ${mainLoan.ratePeriod === 'monthly' ? 'mensual' : 'anual'} · ${mainLoan.termMonths} cuotas · ${mainLoan.paymentFrequencyMonths === 1 ? 'pago mensual' : `cada ${mainLoan.paymentFrequencyMonths} meses`}.`
+    : 'Aquí verás las cuotas reales cuando tengas un crédito activo.'
 
   const headerRequest = () => openRequestModal(String(simNumeric || minAmount || 300), simTerm)
   const requestDisabled = !canRequestLoan || !policy || !eligibility?.eligible
@@ -476,7 +554,7 @@ export default function LoansPage() {
                   <CalendarDays size={14} /> Desembolsado el {formatDate(mainLoan.disbursedOn ?? mainLoan.createdAt)}
                 </span>
                 <span>
-                  <ShieldCheck size={14} /> {mainLoan.fund?.name ?? 'Fondo de Crédito'} · {mainLoan.amortizationMethod === 'french' ? 'Amortización francesa' : mainLoan.amortizationMethod}
+                  <ShieldCheck size={14} /> {mainLoan.fund?.name ?? 'Fondo de Crédito'} · {modalityLabel(mainLoan.modalidadPago)}
                 </span>
               </div>
 
@@ -568,8 +646,28 @@ export default function LoansPage() {
             {mainLoan ? (
               <dl className="loan-facts">
                 <div>
-                  <dt>Capital original</dt>
+                  <dt>Total prestado</dt>
                   <dd>{money(Number(mainLoan.principalOriginal))}</dd>
+                </div>
+                <div>
+                  <dt>Total intereses proyectados</dt>
+                  <dd>{money(totalProjectedInterest)}</dd>
+                </div>
+                <div>
+                  <dt>Total ya pagado (capital + interés)</dt>
+                  <dd>{money(totalPaid)}</dd>
+                </div>
+                <div className="loan-facts-total">
+                  <dt>Saldo restante pendiente</dt>
+                  <dd>{money(isPaidOff ? 0 : remainingPayable)}</dd>
+                </div>
+                <div>
+                  <dt>Capital pendiente</dt>
+                  <dd>{money(Number(mainLoan.principalOutstanding))}</dd>
+                </div>
+                <div>
+                  <dt>Interés pendiente proyectado</dt>
+                  <dd>{money(Number(mainLoan.summary?.remainingInterest ?? interestRemaining))}</dd>
                 </div>
                 <div>
                   <dt>Capital pagado</dt>
@@ -578,14 +676,6 @@ export default function LoansPage() {
                 <div>
                   <dt>Intereses pagados</dt>
                   <dd>{money(totalPaidInterest)}</dd>
-                </div>
-                <div>
-                  <dt>Intereses por pagar</dt>
-                  <dd>{money(interestRemaining)}</dd>
-                </div>
-                <div className="loan-facts-total">
-                  <dt>Total pendiente</dt>
-                  <dd>{money(totalRemaining > 0 ? totalOutstanding : 0)}</dd>
                 </div>
               </dl>
             ) : (
@@ -601,11 +691,7 @@ export default function LoansPage() {
           <CardHeader
             kicker="Plan de pagos"
             title="Cronograma de cuotas"
-            subtitle={
-              mainLoan
-                ? `Tasa ${Number(mainLoan.interestRatePercent).toFixed(2)}% anual · ${mainLoan.termMonths} cuotas · ${mainLoan.paymentFrequencyMonths === 1 ? 'pago mensual' : `cada ${mainLoan.paymentFrequencyMonths} meses`}.`
-                : 'Aquí verás las cuotas reales cuando tengas un crédito activo.'
-            }
+            subtitle={scheduleSubtitle}
             action={mainLoan ? <Badge tone={isPaidOff ? 'gold' : hasOverdue ? 'orange' : 'green'}>{paidCount} de {term} pagadas</Badge> : undefined}
           />
           {schedule.length === 0 ? (
@@ -620,11 +706,12 @@ export default function LoansPage() {
                 <table className="data-table schedule-table">
                   <thead>
                     <tr>
-                      <th>Cuota</th>
+                      <th>Cuota # / Plazo</th>
                       <th>Vencimiento</th>
-                      <th className="align-right">Capital</th>
-                      <th className="align-right">Interés</th>
-                      <th className="align-right">Total</th>
+                      <th className="align-right">Capital de la cuota</th>
+                      <th className="align-right">Interés de la cuota</th>
+                      <th className="align-right">Total a pagar este mes</th>
+                      <th className="align-right">Saldo de capital que le falta</th>
                       <th>Estado</th>
                     </tr>
                   </thead>
@@ -638,12 +725,13 @@ export default function LoansPage() {
                         )}
                       >
                         <td>
-                          <span className="installment-no">{String(row.installmentNo).padStart(2, '0')}</span>
+                          <span className="installment-no">{String(row.installmentNo).padStart(2, '0')} / {term}</span>
                         </td>
                         <td className="cell-date">{formatDate(row.dueOn)}</td>
                         <td className="align-right cell-num">{money(Number(row.plannedPrincipal))}</td>
                         <td className="align-right cell-num">{money(Number(row.plannedInterest))}</td>
                         <td className="align-right cell-num cell-strong">{money(Number(row.plannedPayment))}</td>
+                        <td className="align-right cell-num is-green">{money(Number(row.closingPrincipal))}</td>
                         <td>
                           {row.status === 'paid' ? (
                             <span className="status-pill status-done">
@@ -651,6 +739,8 @@ export default function LoansPage() {
                             </span>
                           ) : row.status === 'overdue' ? (
                             <span className="status-pill status-overdue">Vencida</span>
+                          ) : row.status === 'partial' ? (
+                            <span className="status-pill status-pending">Parcial</span>
                           ) : (
                             <span className="status-pill status-pending">Pendiente</span>
                           )}
@@ -748,7 +838,7 @@ export default function LoansPage() {
 
             <div className="sim-mini-result" aria-live="polite">
               <div>
-                <span>Cuota mensual estimada</span>
+                <span>{simPreview.interestOnly ? 'Interés mensual estimado' : 'Primera cuota estimada'}</span>
                 <strong>{policy ? money(simPayment) : '—'}</strong>
               </div>
               <div className="sim-mini-breakdown">
@@ -1038,7 +1128,7 @@ export default function LoansPage() {
           {requestPaymentPreview > 0 ? (
             <div className="request-quote">
               <div>
-                <span>Cuota mensual estimada</span>
+                <span>{policySnapshot?.modalidadPago === 'SOLO_INTERES' ? 'Interés mensual estimado' : 'Primera cuota estimada'}</span>
                 <strong>{money(requestPaymentPreview)}</strong>
               </div>
               <div>
