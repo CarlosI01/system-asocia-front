@@ -15,14 +15,14 @@ export function PageHeader({
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b7a72]">
-            <span className="h-px w-5 bg-[#a9b8b0]" aria-hidden="true" />
+          <p className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-700">
+            <span className="h-px w-5 bg-slate-400" aria-hidden="true" />
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-[25px] font-semibold leading-tight tracking-[-0.025em] text-[var(--foreground)]">{title}</h1>
+        <h1 className="text-[25px] font-semibold leading-tight tracking-[-0.025em] text-slate-950">{title}</h1>
         {description ? (
-          <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-[var(--muted-foreground)]">{description}</p>
+          <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-slate-700">{description}</p>
         ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
