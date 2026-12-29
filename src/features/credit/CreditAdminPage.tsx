@@ -102,6 +102,7 @@ import {
   SignedDocumentPanel,
   downloadApplicationPdf,
 } from '@/features/credit/CreditWorkflow'
+import { SupportDocumentsCard } from '@/features/credit/SupportDocumentsCard'
 import {
   downloadCommitteeDocuments,
   type CommitteeDocumentKind,
@@ -1507,6 +1508,11 @@ function ApplicationDetailModal({
               ))}
             </div>
           </div>
+
+          <SupportDocumentsCard
+            applicationId={application.id}
+            documents={application.documents}
+          />
 
           {showSignedDocumentPanel ? (
             <SignedDocumentPanel

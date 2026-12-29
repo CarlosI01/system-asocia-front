@@ -47,6 +47,7 @@ import {
   SignedDocumentPanel,
   downloadApplicationPdf,
 } from '@/features/credit/CreditWorkflow'
+import { SupportDocumentsCard } from '@/features/credit/SupportDocumentsCard'
 import { MeetingsTab, PayFineModal } from '@/features/secretariat/SecretariatPage'
 import { useSecretariatFines, useSecretariatMembers } from '@/features/secretariat/hooks'
 import type { SecretariatFine, SecretariatFineEstado } from '@/features/secretariat/api'
@@ -594,6 +595,11 @@ function CreditApprovalDetailModal({
             </p>
           )}
         </div>
+
+        <SupportDocumentsCard
+          applicationId={application.id}
+          documents={application.documents}
+        />
 
         <SignedDocumentPanel
           applicationId={application.id}

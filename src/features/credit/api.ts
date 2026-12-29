@@ -142,6 +142,8 @@ export type CreditSignedDocument = CreditApplicationDocument & {
   url?: string
 }
 
+export type CreditSupportDocumentType = 'cedula' | 'planilla_luz'
+
 export type CreditChecklistItem = {
   type: CreditChecklistType
   label: string
@@ -593,6 +595,22 @@ export const creditApi = {
       `/credit/applications/${applicationId}/signed-document`,
       input,
     )
+  },
+  async applicationDocumentFile(
+    applicationId: string,
+    documentType: CreditSupportDocumentType,
+    download = false,
+  ) {
+    const response = await apiClient.raw(
+      `/credit/applications/${applicationId}/documents/${documentType}`,
+      { query: download ? { download: 'true' } : {} },
+    )
+    const blob = await response.blob()
+    return {
+      blob,
+      contentType:
+        response.headers.get('Content-Type') || blob.type || 'application/octet-stream',
+    }
   },
   async signedDocumentFile(
     applicationId: string,
