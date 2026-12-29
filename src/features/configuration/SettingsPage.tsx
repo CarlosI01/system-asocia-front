@@ -62,6 +62,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
       gerenteNombre: '',
       gerenteCedula: '',
     },
+    ciudadCredito: configuration.ciudadCredito ?? 'Vinces',
     reason: '',
   })
 
@@ -121,6 +122,7 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
             String(value).trim(),
           ]),
         ),
+        ciudadCredito: parsed.ciudadCredito.trim(),
         reason: parsed.reason || undefined,
       },
       {
@@ -375,6 +377,19 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
                   inputMode="decimal"
                   value={form.values.creditoDesgravamen}
                   onChange={(event) => form.setValue('creditoDesgravamen', event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Ciudad de la sesión del Comité"
+                required
+                error={form.errors.ciudadCredito}
+                hint="Se precarga en el modal de aprobación del Comité. Si no se define, se usa Vinces."
+              >
+                <Input
+                  value={form.values.ciudadCredito}
+                  onChange={(event) => form.setValue('ciudadCredito', event.target.value)}
+                  placeholder="Ej. Vinces"
+                  maxLength={120}
                 />
               </Field>
             </FormGrid>

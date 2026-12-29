@@ -1778,6 +1778,19 @@ function ApplicationDetailModal({
   )
 }
 
+type CommitteeField =
+  | 'numeroActa'
+  | 'ciudad'
+  | 'descripcionPrenda'
+  | 'fechaReunion'
+  | 'horaInicio'
+  | 'horaFin'
+  | 'gastosAdministrativos'
+  | 'desgravamen'
+  | 'amountApproved'
+
+type CommitteeFieldErrors = Partial<Record<CommitteeField, string>>
+
 function CommitteeApprovalDialog({
   application,
   configuration,
@@ -1808,7 +1821,9 @@ function CommitteeApprovalDialog({
 }) {
   const session = application.committeeSession
   const [numeroActa, setNumeroActa] = useState(session?.numeroActa ?? '')
-  const [ciudad, setCiudad] = useState(session?.ciudad ?? '')
+  const [ciudad, setCiudad] = useState(
+    session?.ciudad?.trim() || configuration?.ciudadCredito?.trim() || 'Vinces',
+  )
   const [fechaReunion, setFechaReunion] = useState(
     session?.fechaReunion ?? todayIso(),
   )
@@ -1831,7 +1846,7 @@ function CommitteeApprovalDialog({
   const [observation, setObservation] = useState(
     'Aprobado en Comité; pendiente de firma para enviar a Gerencia.',
   )
-  const [formError, setFormError] = useState('')
+  const [errors, setErrors] = useState<CommitteeFieldErrors>({})
 
   const amountNumber = Number(amountApproved)
   const gastosNumber = Number(gastosAdministrativos)
@@ -1841,48 +1856,82 @@ function CommitteeApprovalDialog({
       ? amountNumber - gastosNumber - desgravamenNumber
       : NaN
 
-  function submit() {
-    setFormError('')
-    if (!/^\d+(\.\d{1,2})?$/.test(amountApproved.trim()) || Number(amountApproved) <= 0) {
-      setFormError('Ingresa un monto aprobado válido (mayor a cero, hasta dos decimales).')
-      return
+  function clearFieldError(field: CommitteeField) {
+    setErrors((current) => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
+  }
+
+  function validateForm(): CommitteeFieldErrors {
+    const next: CommitteeFieldErrors = {}
+    const acta = numeroActa.trim()
+    if (!acta) {
+      next.numeroActa = 'El número de acta es obligatorio (ej. 001-2026).'
+    } else if (acta.length > 60) {
+      next.numeroActa = 'El número de acta admite máximo 60 caracteres.'
     }
-    if (!numeroActa.trim()) {
-      setFormError('Ingresa el número de acta de la sesión del Comité.')
-      return
+    const city = ciudad.trim()
+    if (!city) {
+      next.ciudad = 'La ciudad es obligatoria (por defecto Vinces).'
+    } else if (city.length < 2) {
+      next.ciudad = 'La ciudad debe tener al menos 2 caracteres.'
     }
-    if (ciudad.trim().length < 2) {
-      setFormError('Ingresa la ciudad de la sesión del Comité.')
-      return
+    const prenda = descripcionPrenda.trim()
+    if (!prenda) {
+      next.descripcionPrenda = 'Describe la prenda en garantía o escribe "Sin prenda".'
+    } else if (prenda.length < 2) {
+      next.descripcionPrenda = 'La descripción de la prenda es demasiado corta.'
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaReunion)) {
-      setFormError('Selecciona la fecha de la reunión del Comité.')
-      return
+      next.fechaReunion = 'Selecciona la fecha de la reunión del Comité.'
     }
-    if (!/^\d{2}:\d{2}$/.test(horaInicio) || !/^\d{2}:\d{2}$/.test(horaFin)) {
-      setFormError('Ingresa la hora de inicio y fin de la sesión (HH:MM).')
-      return
+    const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+    if (!timePattern.test(horaInicio)) {
+      next.horaInicio = 'Ingresa la hora de inicio en formato HH:MM.'
     }
-    if (horaFin < horaInicio) {
-      setFormError('La hora de fin no puede ser anterior a la hora de inicio.')
-      return
+    if (!timePattern.test(horaFin)) {
+      next.horaFin = 'Ingresa la hora de fin en formato HH:MM.'
+    } else if (timePattern.test(horaInicio) && horaFin <= horaInicio) {
+      next.horaFin = 'La hora de fin debe ser mayor que la hora de inicio.'
     }
-    if (!/^\d+(\.\d{1,2})?$/.test(gastosAdministrativos.trim())) {
-      setFormError('Ingresa los gastos administrativos con hasta dos decimales.')
-      return
+    const amountText = amountApproved.trim()
+    if (!amountText) {
+      next.amountApproved = 'Ingresa el monto aprobado.'
+    } else if (!/^\d+(\.\d{1,2})?$/.test(amountText) || Number(amountText) <= 0) {
+      next.amountApproved = 'Ingresa un monto aprobado válido (mayor a cero, hasta dos decimales).'
     }
-    if (!/^\d+(\.\d{1,2})?$/.test(desgravamen.trim())) {
-      setFormError('Ingresa el desgravamen con hasta dos decimales.')
-      return
+    const gastosText = gastosAdministrativos.trim()
+    if (!gastosText) {
+      next.gastosAdministrativos = 'Ingresa los gastos administrativos (puede ser 0.00).'
+    } else if (!/^\d+(\.\d{1,2})?$/.test(gastosText)) {
+      next.gastosAdministrativos = 'Ingresa un monto válido con hasta dos decimales.'
     }
-    if (!Number.isFinite(totalLiquidar) || totalLiquidar < 0) {
-      setFormError('Los gastos administrativos y el desgravamen no pueden superar el monto aprobado.')
-      return
+    const desgravamenText = desgravamen.trim()
+    if (!desgravamenText) {
+      next.desgravamen = 'Ingresa el desgravamen (puede ser 0.00).'
+    } else if (!/^\d+(\.\d{1,2})?$/.test(desgravamenText)) {
+      next.desgravamen = 'Ingresa un monto válido con hasta dos decimales.'
     }
-    if (descripcionPrenda.trim().length < 2) {
-      setFormError('Describe la prenda en garantía (o escribe "Sin prenda").')
-      return
+    if (
+      !next.amountApproved &&
+      !next.gastosAdministrativos &&
+      !next.desgravamen &&
+      Number.isFinite(totalLiquidar) &&
+      totalLiquidar < 0
+    ) {
+      next.desgravamen =
+        'Los gastos administrativos y el desgravamen no pueden superar el monto aprobado.'
     }
+    return next
+  }
+
+  function submit() {
+    const nextErrors = validateForm()
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
     onSubmit({
       observation,
       amountApproved: amountApproved.trim(),
@@ -1918,102 +1967,184 @@ function CommitteeApprovalDialog({
         <DialogBody>
           <div className="space-y-4">
             {error ? <Alert tone="error">{error}</Alert> : null}
-            {formError ? <Alert tone="error">{formError}</Alert> : null}
-            <FormGrid>
-              <Field label="N° de acta" required htmlFor="comite_numero_acta">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field
+                label="N° de acta"
+                required
+                htmlFor="comite_numero_acta"
+                error={errors.numeroActa}
+              >
                 <Input
                   id="comite_numero_acta"
                   value={numeroActa}
-                  onChange={(event) => setNumeroActa(event.target.value)}
-                  placeholder="Ej. ACTA-2026-001"
+                  onChange={(event) => {
+                    setNumeroActa(event.target.value)
+                    clearFieldError('numeroActa')
+                  }}
+                  placeholder="001-2026"
                   maxLength={60}
+                  aria-invalid={Boolean(errors.numeroActa)}
                 />
               </Field>
-              <Field label="Ciudad" required htmlFor="comite_ciudad">
+              <Field
+                label="Ciudad"
+                required
+                htmlFor="comite_ciudad"
+                error={errors.ciudad}
+              >
                 <Input
                   id="comite_ciudad"
                   value={ciudad}
-                  onChange={(event) => setCiudad(event.target.value)}
-                  placeholder="Ej. Quito"
+                  onChange={(event) => {
+                    setCiudad(event.target.value)
+                    clearFieldError('ciudad')
+                  }}
+                  placeholder="Vinces"
                   maxLength={120}
+                  aria-invalid={Boolean(errors.ciudad)}
                 />
               </Field>
-              <Field label="Fecha de reunión" required htmlFor="comite_fecha_reunion">
+              <Field
+                label="Fecha de reunión"
+                required
+                htmlFor="comite_fecha_reunion"
+                error={errors.fechaReunion}
+              >
                 <Input
                   id="comite_fecha_reunion"
                   type="date"
                   value={fechaReunion}
-                  onChange={(event) => setFechaReunion(event.target.value)}
+                  onChange={(event) => {
+                    setFechaReunion(event.target.value)
+                    clearFieldError('fechaReunion')
+                  }}
+                  aria-invalid={Boolean(errors.fechaReunion)}
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Hora inicio" required htmlFor="comite_hora_inicio">
+              <div className="grid grid-cols-2 gap-4">
+                <Field
+                  label="Hora inicio"
+                  required
+                  htmlFor="comite_hora_inicio"
+                  error={errors.horaInicio}
+                >
                   <Input
                     id="comite_hora_inicio"
                     type="time"
                     value={horaInicio}
-                    onChange={(event) => setHoraInicio(event.target.value)}
+                    onChange={(event) => {
+                      setHoraInicio(event.target.value)
+                      clearFieldError('horaInicio')
+                      clearFieldError('horaFin')
+                    }}
+                    aria-invalid={Boolean(errors.horaInicio)}
                   />
                 </Field>
-                <Field label="Hora fin" required htmlFor="comite_hora_fin">
+                <Field
+                  label="Hora fin"
+                  required
+                  htmlFor="comite_hora_fin"
+                  error={errors.horaFin}
+                >
                   <Input
                     id="comite_hora_fin"
                     type="time"
                     value={horaFin}
-                    onChange={(event) => setHoraFin(event.target.value)}
+                    onChange={(event) => {
+                      setHoraFin(event.target.value)
+                      clearFieldError('horaFin')
+                    }}
+                    aria-invalid={Boolean(errors.horaFin)}
                   />
                 </Field>
               </div>
-              <Field label="Monto aprobado (USD)" required htmlFor="comite_monto_aprobado">
+              <Field
+                label="Monto aprobado (USD)"
+                required
+                htmlFor="comite_monto_aprobado"
+                error={errors.amountApproved}
+              >
                 <Input
                   id="comite_monto_aprobado"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
                   inputMode="decimal"
                   value={amountApproved}
-                  onChange={(event) => setAmountApproved(event.target.value)}
+                  onChange={(event) => {
+                    setAmountApproved(event.target.value)
+                    clearFieldError('amountApproved')
+                    clearFieldError('desgravamen')
+                  }}
+                  aria-invalid={Boolean(errors.amountApproved)}
                 />
               </Field>
               <Field
                 label="Gastos administrativos (USD)"
                 required
                 htmlFor="comite_gastos"
-                hint="Precargado de Configuraciones; editable para esta solicitud."
+                error={errors.gastosAdministrativos}
               >
                 <Input
                   id="comite_gastos"
+                  type="number"
+                  min="0"
+                  step="0.01"
                   inputMode="decimal"
                   value={gastosAdministrativos}
-                  onChange={(event) => setGastosAdministrativos(event.target.value)}
+                  onChange={(event) => {
+                    setGastosAdministrativos(event.target.value)
+                    clearFieldError('gastosAdministrativos')
+                    clearFieldError('desgravamen')
+                  }}
+                  aria-invalid={Boolean(errors.gastosAdministrativos)}
                 />
               </Field>
               <Field
                 label="Desgravamen (USD)"
                 required
                 htmlFor="comite_desgravamen"
-                hint="Precargado de Configuraciones; editable para esta solicitud."
+                error={errors.desgravamen}
               >
                 <Input
                   id="comite_desgravamen"
+                  type="number"
+                  min="0"
+                  step="0.01"
                   inputMode="decimal"
                   value={desgravamen}
-                  onChange={(event) => setDesgravamen(event.target.value)}
+                  onChange={(event) => {
+                    setDesgravamen(event.target.value)
+                    clearFieldError('desgravamen')
+                  }}
+                  aria-invalid={Boolean(errors.desgravamen)}
                 />
               </Field>
               <Field
                 label="Descripción de la prenda"
                 required
                 htmlFor="comite_prenda"
-                className="sm:col-span-2"
-                hint="Precargada de la solicitud si existe; editable. Se imprime en el Pagaré."
+                className="md:col-span-2"
+                error={errors.descripcionPrenda}
+                hint="Precargada de la garantía de la Solicitud de Crédito si existe; puedes escribir «Sin prenda»."
               >
                 <Textarea
                   id="comite_prenda"
                   rows={2}
                   value={descripcionPrenda}
-                  onChange={(event) => setDescripcionPrenda(event.target.value)}
-                  placeholder="Ej. Artefacto, marca, modelo, serie, propietario…"
+                  onChange={(event) => {
+                    setDescripcionPrenda(event.target.value)
+                    clearFieldError('descripcionPrenda')
+                  }}
+                  placeholder="Ej. Artefacto, marca, modelo, serie, propietario… o Sin prenda"
+                  aria-invalid={Boolean(errors.descripcionPrenda)}
                 />
               </Field>
-              <Field label="Observación" htmlFor="comite_observacion_aprobacion" className="sm:col-span-2">
+              <Field
+                label="Observación"
+                htmlFor="comite_observacion_aprobacion"
+                className="md:col-span-2"
+              >
                 <Textarea
                   id="comite_observacion_aprobacion"
                   rows={2}
@@ -2021,43 +2152,53 @@ function CommitteeApprovalDialog({
                   onChange={(event) => setObservation(event.target.value)}
                 />
               </Field>
-            </FormGrid>
-            <div className="rounded-xl border border-[#cfe6da] bg-[#f2f9f5] p-3 text-[11.5px] text-slate-800">
-              <p className="font-semibold text-slate-950">Resumen congelado</p>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div>
-                  <p className="text-[10.5px] text-slate-600">Monto aprobado</p>
-                  <p className="font-semibold tabular-nums">{money(amountApproved || '0')}</p>
-                </div>
-                <div>
-                  <p className="text-[10.5px] text-slate-600">Gastos administrativos</p>
-                  <p className="font-semibold tabular-nums">{money(gastosAdministrativos || '0')}</p>
-                </div>
-                <div>
-                  <p className="text-[10.5px] text-slate-600">Desgravamen</p>
-                  <p className="font-semibold tabular-nums">{money(desgravamen || '0')}</p>
-                </div>
-                <div>
-                  <p className="text-[10.5px] text-slate-600">Total a liquidar</p>
-                  <p className="font-semibold tabular-nums">
-                    {Number.isFinite(totalLiquidar) ? money(totalLiquidar) : '—'}
-                  </p>
-                </div>
-              </div>
-              {Number.isFinite(totalLiquidar) && totalLiquidar >= 0 ? (
-                <p className="mt-2 text-[11px] font-medium text-[#1b6b4a]">
-                  Total en letras: {amountToSpanishWords(totalLiquidar)}
-                </p>
-              ) : null}
             </div>
+
+            <Card className="border-[#cfe6da] bg-[#f2f9f5]">
+              <div className="p-4 text-[12px] text-slate-900">
+                <Label className="text-[11px] font-bold uppercase tracking-wide text-slate-800">
+                  Resumen en vivo
+                </Label>
+                <div className="mt-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-700">Monto aprobado</span>
+                    <span className="font-semibold tabular-nums text-slate-950">
+                      {money(Number.isFinite(amountNumber) ? amountNumber : 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-700">- Gastos administrativos</span>
+                    <span className="font-semibold tabular-nums text-slate-950">
+                      {money(Number.isFinite(gastosNumber) ? gastosNumber : 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-700">- Desgravamen</span>
+                    <span className="font-semibold tabular-nums text-slate-950">
+                      {money(Number.isFinite(desgravamenNumber) ? desgravamenNumber : 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 border-t border-[#cfe6da] pt-2">
+                    <span className="font-bold text-slate-950">= Total a liquidar</span>
+                    <span className="text-[15px] font-bold tabular-nums text-[#1b6b4a]">
+                      {Number.isFinite(totalLiquidar) ? money(totalLiquidar) : '—'}
+                    </span>
+                  </div>
+                </div>
+                {Number.isFinite(totalLiquidar) && totalLiquidar >= 0 ? (
+                  <p className="mt-2 text-[11px] font-medium text-[#1b6b4a]">
+                    Total en letras: {amountToSpanishWords(totalLiquidar)}
+                  </p>
+                ) : null}
+              </div>
+            </Card>
+
             <p className="text-[11px] leading-relaxed text-slate-600">
               Al confirmar se guardarán en la solicitud el acta, ciudad, fecha, horas, gastos,
               desgravamen, prenda, autoridades vigentes y la tasa mensual congelada
               {application.tasaInteresVigente ? ` (${application.tasaInteresVigente}% mensual)` : ''}.
+              Los 3 PDFs (Resolución, Pagaré y Acta) se descargarán automáticamente.
             </p>
-            <Label className="block text-[11px] font-medium text-slate-600">
-              Los 3 PDFs se descargarán automáticamente al aprobar.
-            </Label>
           </div>
         </DialogBody>
         <DialogFooter>
@@ -2065,7 +2206,7 @@ function CommitteeApprovalDialog({
             Cancelar
           </Button>
           <Button icon={<ShieldCheck size={14} />} loading={loading} onClick={submit}>
-            Aprobar y generar documentos
+            Confirmar y generar 3 PDFs
           </Button>
         </DialogFooter>
       </DialogContent>

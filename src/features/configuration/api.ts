@@ -40,6 +40,7 @@ export type SystemConfiguration = {
   creditoGastosAdministrativos?: string
   creditoDesgravamen?: string
   creditoAutoridades?: CreditAuthorities
+  ciudadCredito?: string
   createdAt: string
   updatedAt: string
 }

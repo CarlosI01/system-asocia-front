@@ -95,6 +95,11 @@ export const institutionalConfigurationSchema = configurationSchema.extend({
     gerenteNombre: z.string().trim().max(160, 'Máximo 160 caracteres.'),
     gerenteCedula: z.string().trim().max(40, 'Máximo 40 caracteres.'),
   }),
+  ciudadCredito: z
+    .string()
+    .trim()
+    .min(2, 'La ciudad debe tener al menos 2 caracteres.')
+    .max(120, 'Máximo 120 caracteres.'),
 })
 
 export type InstitutionalConfigurationForm = z.infer<typeof institutionalConfigurationSchema>
