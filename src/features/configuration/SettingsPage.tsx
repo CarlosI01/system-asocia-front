@@ -49,8 +49,23 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
     planillaLuzObligatoria: configuration.planillaLuzObligatoria,
     textoAutorizacionCaja: configuration.textoAutorizacionCaja,
     textoTerminosCondiciones: configuration.textoTerminosCondiciones,
+    comiteIntegrantes: configuration.comiteIntegrantes ?? [],
     reason: '',
   })
+
+  function updateCommitteeMember(
+    index: number,
+    field: 'nombre' | 'cedula' | 'cargo',
+    value: string,
+  ) {
+    const next = Array.from({ length: 4 }, (_, position) => ({
+      nombre: form.values.comiteIntegrantes[position]?.nombre ?? '',
+      cedula: form.values.comiteIntegrantes[position]?.cedula ?? '',
+      cargo: form.values.comiteIntegrantes[position]?.cargo ?? '',
+    }))
+    next[index] = { ...next[index]!, [field]: value }
+    form.setValue('comiteIntegrantes', next)
+  }
 
   function submit() {
     const parsed = form.validate()
@@ -72,6 +87,13 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
         planillaLuzObligatoria: parsed.planillaLuzObligatoria,
         textoAutorizacionCaja: parsed.textoAutorizacionCaja,
         textoTerminosCondiciones: parsed.textoTerminosCondiciones,
+        comiteIntegrantes: parsed.comiteIntegrantes
+          .map((member) => ({
+            nombre: member.nombre.trim(),
+            cedula: member.cedula.trim(),
+            cargo: member.cargo.trim(),
+          }))
+          .filter((member) => member.nombre || member.cedula || member.cargo),
         reason: parsed.reason || undefined,
       },
       {
@@ -283,6 +305,65 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
                 />
               </Field>
             </FormGrid>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-4">
+            <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Integrantes del Comité de Crédito
+            </p>
+            <p className="mb-3 text-[11px] leading-relaxed text-slate-600">
+              Nombres, cédulas y cargos que se imprimen en el bloque de firmas del PDF oficial A4
+              (Solicitud de Crédito). También se precargan en la sección 6 del formulario de solicitud.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((index) => {
+                const member = form.values.comiteIntegrantes[index] ?? {
+                  nombre: '',
+                  cedula: '',
+                  cargo: '',
+                }
+                return (
+                  <div
+                    key={index}
+                    className="space-y-3 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3.5"
+                  >
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                      Integrante {index + 1}
+                    </p>
+                    <FormGrid>
+                      <Field label="Nombres y apellidos" className="sm:col-span-2">
+                        <Input
+                          value={member.nombre}
+                          onChange={(event) =>
+                            updateCommitteeMember(index, 'nombre', event.target.value)
+                          }
+                          maxLength={160}
+                        />
+                      </Field>
+                      <Field label="Cédula">
+                        <Input
+                          value={member.cedula}
+                          onChange={(event) =>
+                            updateCommitteeMember(index, 'cedula', event.target.value)
+                          }
+                          maxLength={40}
+                        />
+                      </Field>
+                      <Field label="Cargo">
+                        <Input
+                          value={member.cargo}
+                          onChange={(event) =>
+                            updateCommitteeMember(index, 'cargo', event.target.value)
+                          }
+                          maxLength={120}
+                          placeholder="Ej. Presidente del Comité"
+                        />
+                      </Field>
+                    </FormGrid>
+                  </div>
+                )
+              })}
+            </div>
           </div>
 
           <div className="border-t border-[var(--border)] pt-4">

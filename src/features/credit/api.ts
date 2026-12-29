@@ -131,7 +131,15 @@ export type CreditApplicationDocument = {
   reference: string | null
   notes: string | null
   registeredBy: string | null
+  registeredByName?: string | null
   registeredAt: string | null
+  fileName?: string | null
+  contentType?: string | null
+}
+
+export type CreditSignedDocument = CreditApplicationDocument & {
+  fileId: string
+  url?: string
 }
 
 export type CreditChecklistItem = {
@@ -230,6 +238,8 @@ export type CreditApplicationDetail = CreditApplication & {
   }>
   documentRequests: Array<{ id: string; documentType: string; note: string | null; status: string; requestedAt: string; fulfilledAt: string | null }>
   documents: CreditApplicationDocument[]
+  signedDocument?: CreditSignedDocument | null
+  signedDocumentUrl?: string | null
   checklist: CreditChecklistItem[]
   checklistComplete: boolean
   loan: CreditApplicationLoan | null
@@ -288,6 +298,7 @@ export type CreditAdminApplication = CreditApplication & {
   memberPhone?: string | null
   committeeDecision?: CreditDecision | null
   decisions?: CreditDecision[]
+  signedDocument?: CreditSignedDocument | null
   loan?: CreditLoanSummary | null
   viability?: CreditViability | null
   tasaInteresVigente?: string | null
@@ -301,13 +312,23 @@ export type CreditWindowMember = { id: string; memberCode: string; name: string;
 
 export type CommitteeApplicationsResponse = {
   pendientes: CreditAdminApplication[]
+  pendientesFirma: CreditAdminApplication[]
   historial: CreditAdminApplication[]
 }
 
 export type ManagementApplicationsResponse = {
   enRevision: CreditAdminApplication[]
+  porDesembolsar: CreditAdminApplication[]
+  /** Alias histórico de `porDesembolsar`. */
   aprobadas: CreditAdminApplication[]
   desembolsadas: CreditAdminApplication[]
+}
+
+export type UploadSignedDocumentInput = {
+  fileName: string
+  contentType: string
+  contentBase64: string
+  notes?: string
 }
 
 export type PaymentExtensionRequest = {
@@ -505,6 +526,23 @@ export const creditApi = {
       `/credit/applications/${applicationId}/management-review`,
       input,
     )
+  },
+  uploadSignedDocument(applicationId: string, input: UploadSignedDocumentInput) {
+    return apiClient.post<ApiEnvelope<CreditAdminApplicationDetail>>(
+      `/credit/applications/${applicationId}/signed-document`,
+      input,
+    )
+  },
+  async signedDocumentFile(applicationId: string, inline = true) {
+    const response = await apiClient.raw(
+      `/credit/applications/${applicationId}/signed-document`,
+      { query: { inline: inline ? 1 : 0 } },
+    )
+    const blob = await response.blob()
+    return {
+      blob,
+      contentType: response.headers.get('Content-Type') || blob.type || 'application/octet-stream',
+    }
   },
   settings(signal?: AbortSignal) {
     return apiClient.get<ApiEnvelope<CreditSettings>>('/credit/settings', { signal })

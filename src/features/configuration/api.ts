@@ -1,6 +1,12 @@
 import { apiClient } from '@/lib/apiClient'
 import type { ApiEnvelope } from '@/types/api'
 
+export type CommitteeMember = {
+  nombre: string
+  cedula: string
+  cargo: string
+}
+
 export type SystemConfiguration = {
   id: string
   associationId: string
@@ -19,6 +25,7 @@ export type SystemConfiguration = {
   planillaLuzObligatoria: boolean
   textoAutorizacionCaja: string
   textoTerminosCondiciones: string
+  comiteIntegrantes?: CommitteeMember[]
   createdAt: string
   updatedAt: string
 }

@@ -30,17 +30,23 @@ import {
   PageHeader,
   Select,
   StatCard,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Tabs,
   Textarea,
   type Column,
 } from '@/components/ui'
 import { useCreditApplication, useManagementApplications, useManagementReview } from '@/features/credit/hooks'
-import type { CreditAdminApplication, CreditApplicationDetail } from '@/features/credit/api'
+import type { CreditAdminApplication } from '@/features/credit/api'
+import { useConfiguration } from '@/features/configuration/hooks'
 import {
-  creditRequestPdfFileName,
-  generateCreditRequestPdf,
-  type CreditRequestValues,
-} from '@/features/credit/creditRequestPdf'
+  SignedDocumentPanel,
+  downloadApplicationPdf,
+} from '@/features/credit/CreditWorkflow'
 import { MeetingsTab, PayFineModal } from '@/features/secretariat/SecretariatPage'
 import { useSecretariatFines, useSecretariatMembers } from '@/features/secretariat/hooks'
 import type { SecretariatFine, SecretariatFineEstado } from '@/features/secretariat/api'
@@ -85,68 +91,14 @@ const tabs: Array<{ key: GerenciaTab; label: string; icon: ReactNode }> = [
   { key: 'gastos', label: 'Gastos Administrativos', icon: <ReceiptText size={14} /> },
 ]
 
-const EMPTY_CREDIT_REQUEST_VALUES: CreditRequestValues = {
-  usuario_numero: '',
-  solicitud_numero: '',
-  tipo_credito: '',
-  fecha: '',
-
-  solicitante_nombre: '',
-  solicitante_cedula: '',
-  solicitante_edad: '',
-  solicitante_estado_civil: '',
-  solicitante_hijos: '',
-  solicitante_telefono: '',
-  solicitante_actividad: '',
-  solicitante_conyuge: '',
-  solicitante_actividad_conyuge: '',
-  solicitante_domicilio: '',
-
-  monto_solicitado: '',
-  plazo: '',
-  desembolso: '',
-  destino_credito: '',
-  institucion_financiera: '',
-  tipo_cuenta: '',
-  numero_cuenta: '',
-
-  forma_pago_prestamo: '',
-
-  garante_nombre: '',
-  garante_cedula: '',
-  garante_edad: '',
-  garante_estado_civil: '',
-  garante_hijos: '',
-  garante_telefono: '',
-  garante_actividad: '',
-  garante_conyuge: '',
-  garante_actividad_conyuge: '',
-  garante_domicilio: '',
-
-  prenda_propietario: '',
-  prenda_artefacto: '',
-  prenda_marca: '',
-  prenda_modelo: '',
-  prenda_serie: '',
-  prenda_valor: '',
-  prenda_modelo_2: '',
-
-  observaciones: '',
-  comite_observacion: '',
-  comite_1_nombre: '',
-  comite_1_cedula: '',
-  comite_2_nombre: '',
-  comite_2_cedula: '',
-  comite_3_nombre: '',
-  comite_3_cedula: '',
-  comite_4_nombre: '',
-  comite_4_cedula: '',
-}
-
 function creditApprovalStatusLabel(status: string): string {
-  if (status === 'en_revision_gerencia') return 'Aprobado por Comité · Pendiente Gerencia'
-  if (status === 'aprobada_gerencia') return 'Aprobada por Gerencia'
-  if (status === 'desembolsado') return 'Desembolsado'
+  if (status === 'en_revision_gerencia') return 'En revisión de Gerencia · Documento firmado'
+  if (status === 'por_desembolsar' || status === 'aprobada_gerencia') return 'Por desembolsar'
+  if (status === 'desembolsado') return 'Desembolsado · Activo'
+  if (status === 'pendiente_firma') return 'Pendiente de firma'
+  if (status === 'en_revision_comite' || status === 'recibida_comite') {
+    return 'En revisión de Comité'
+  }
   return statusLabel(status)
 }
 
@@ -164,49 +116,6 @@ function fineAccountingTone(estado: SecretariatFineEstado): 'green' | 'amber' | 
   if (estado === 'PAGADA') return 'green'
   if (estado === 'EXONERADA') return 'gray'
   return 'amber'
-}
-
-function buildCreditRequestValues(
-  application: CreditApplicationDetail,
-  committeeDecision: CreditApplicationDetail['decisions'][number] | null,
-): CreditRequestValues {
-  return {
-    ...EMPTY_CREDIT_REQUEST_VALUES,
-    usuario_numero: application.member.memberCode,
-    solicitud_numero: application.applicationCode,
-    tipo_credito: application.product.name,
-    fecha: dateOnly(application.submittedAt ?? application.createdAt),
-    solicitante_nombre: application.member.name,
-    solicitante_telefono: application.memberPhone ?? '',
-    monto_solicitado: application.amountRequested,
-    plazo: `${application.termMonths} meses`,
-    destino_credito: application.purpose,
-    forma_pago_prestamo:
-      application.modalidadPago === 'SOLO_INTERES'
-        ? 'intereses_mensuales'
-        : application.modalidadPago === 'CAPITAL_MAS_INTERES'
-          ? 'capital_mas_interes'
-          : '',
-    observaciones: application.publicObservations ?? '',
-    comite_observacion: committeeDecision?.reason ?? '',
-    comite_1_nombre: committeeDecision?.actorName ?? '',
-  }
-}
-
-async function downloadApplicationPdf(application: CreditApplicationDetail) {
-  const committeeDecision =
-    application.decisions.find((decision) => decision.stage === 'comite' || decision.stage === 'committee') ?? null
-  const values = buildCreditRequestValues(application, committeeDecision)
-  const bytes = await generateCreditRequestPdf(values)
-  const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = creditRequestPdfFileName(values)
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export default function GerenciaPage() {
@@ -304,93 +213,20 @@ function CreditApprovalsTab() {
   const [notice, setNotice] = useState<Notice>(null)
 
   const enRevision = query.data?.enRevision ?? []
-  const aprobadas = query.data?.aprobadas ?? []
+  const porDesembolsar = query.data?.porDesembolsar ?? query.data?.aprobadas ?? []
   const desembolsadas = query.data?.desembolsadas ?? []
-  const historial = [...aprobadas, ...desembolsadas]
-
-  const columns: Array<Column<CreditAdminApplication>> = [
-    {
-      key: 'code',
-      header: 'Solicitud',
-      cell: (row) => (
-        <div>
-          <p className="font-mono text-[11px] font-semibold">{row.applicationCode}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.product.name}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'member',
-      header: 'Socio',
-      cell: (row) => (
-        <div>
-          <p className="font-medium">{row.member.name}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">
-            {row.member.memberCode}
-            {row.memberPhone ? ` · ${row.memberPhone}` : ''}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'amount',
-      header: 'Monto',
-      cell: (row) => (
-        <div className="text-right">
-          <p className="font-semibold tabular-nums">{money(row.recommendedAmount ?? row.amountRequested)}</p>
-          {row.recommendedAmount && row.recommendedAmount !== row.amountRequested ? (
-            <p className="text-[11px] text-[var(--muted-foreground)]">
-              Solicitado: {money(row.amountRequested)}
-            </p>
-          ) : null}
-        </div>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'term',
-      header: 'Plazo / Destino',
-      cell: (row) => (
-        <div className="max-w-[250px]">
-          <p>{row.termMonths} meses</p>
-          <p className="line-clamp-2 text-[11px] text-[var(--muted-foreground)]">{row.purpose}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Estado',
-      cell: (row) => <Badge tone={statusTone(row.status)}>{creditApprovalStatusLabel(row.status)}</Badge>,
-    },
-    {
-      key: 'action',
-      header: '',
-      cell: (row) => (
-        <Button
-          size="sm"
-          variant={row.status === 'en_revision_gerencia' ? 'primary' : 'secondary'}
-          onClick={() => setDetailId(row.id)}
-        >
-          {row.status === 'en_revision_gerencia'
-            ? canApprove
-              ? 'Revisar y decidir'
-              : 'Ver detalle'
-            : 'Ver detalle'}
-        </Button>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-  ]
+  const historial = [...porDesembolsar, ...desembolsadas]
 
   return (
     <div className="space-y-4">
       {notice ? <Alert tone={notice.tone}>{notice.message}</Alert> : null}
 
       <Alert tone="info">
-        Esta bandeja muestra únicamente solicitudes que ya fueron aprobadas por la mesa/Comité de Crédito y
-        fueron remitidas a Gerencia. Las solicitudes pendientes de dictamen del Comité no aparecen aquí.
+        Esta bandeja muestra únicamente solicitudes que ya fueron aprobadas por la Mesa/Comité de Crédito,
+        con el <strong>documento firmado</strong> adjunto (bloques de Comité de Crédito, Garante y
+        Responsable/Socio), y fueron remitidas a Gerencia (EN_REVISION_GERENCIA). Al aprobar pasan a{' '}
+        <strong>POR_DESEMBOLSAR</strong>; el desembolso real se registra después en Créditos → Gerencia
+        y Desembolso. Las solicitudes pendientes de dictamen del Comité no aparecen aquí.
       </Alert>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -399,21 +235,21 @@ function CreditApprovalsTab() {
           value={number(enRevision.length)}
           tone="blue"
           icon={<ShieldCheck size={15} />}
-          hint="Aprobadas por Comité, esperan aprobación final"
+          hint="Con documento firmado, esperan dictamen"
         />
         <StatCard
-          label="Aprobadas por Gerencia"
-          value={number(aprobadas.length)}
-          tone="green"
+          label="Por desembolsar"
+          value={number(porDesembolsar.length)}
+          tone="amber"
           icon={<BadgeCheck size={15} />}
-          hint="Pendientes de desembolso"
+          hint="Aprobadas por Gerencia; falta entregar el capital"
         />
         <StatCard
           label="Desembolsadas"
           value={number(desembolsadas.length)}
-          tone="violet"
+          tone="green"
           icon={<CheckCircle2 size={15} />}
-          hint="Créditos ya formalizados"
+          hint="Créditos ACTIVOS con cronograma en Nómina"
         />
       </div>
 
@@ -428,30 +264,30 @@ function CreditApprovalsTab() {
           <Card>
             <CardHeader
               title="Aprobaciones pendientes de Gerencia"
-              description="Solicitudes aprobadas por el Comité/Mesa de Crédito. Gerencia revisa el detalle y registra la aprobación final o el rechazo con su observación."
+              description="Solicitudes aprobadas por el Comité y con el documento firmado adjunto. Gerencia revisa la vista previa/descarga del PDF firmado y registra la aprobación (pasa a POR_DESEMBOLSAR) o el rechazo con su observación."
               icon={<BadgeCheck size={16} />}
               actions={<Badge tone="blue">{enRevision.length} pendientes</Badge>}
             />
-            <DataTable
-              columns={columns}
+            <GerenciaApprovalsTable
               rows={enRevision}
-              rowKey={(row) => row.id}
+              canApprove={canApprove}
+              onOpen={setDetailId}
               emptyTitle="Sin aprobaciones pendientes de Gerencia"
-              emptyDescription="Cuando el Comité/Mesa de Crédito apruebe una solicitud, aparecerá aquí para la decisión final de Gerencia."
+              emptyDescription="Cuando el Comité/Mesa de Crédito apruebe una solicitud y se suba el documento firmado, aparecerá aquí para la decisión final de Gerencia."
             />
           </Card>
 
           <Card>
             <CardHeader
               title="Historial de aprobaciones de Gerencia"
-              description="Solicitudes que ya cuentan con aprobación de Gerencia y están pendientes de desembolso o ya fueron desembolsadas."
+              description="Solicitudes aprobadas por Gerencia en estado POR_DESEMBOLSAR (pendientes de entregar el capital) o ya desembolsadas (ACTIVO / DESEMBOLSADO)."
               icon={<FileText size={16} />}
               actions={<Badge tone="gray">{historial.length} registros</Badge>}
             />
-            <DataTable
-              columns={columns}
+            <GerenciaApprovalsTable
               rows={historial}
-              rowKey={(row) => row.id}
+              canApprove={canApprove}
+              onOpen={setDetailId}
               emptyTitle="Sin historial de Gerencia"
               emptyDescription="Las solicitudes aprobadas por Gerencia quedarán registradas aquí."
             />
@@ -473,6 +309,141 @@ function CreditApprovalsTab() {
   )
 }
 
+function GerenciaApprovalsTable({
+  rows,
+  canApprove,
+  onOpen,
+  emptyTitle,
+  emptyDescription,
+}: {
+  rows: CreditAdminApplication[]
+  canApprove: boolean
+  onOpen: (id: string) => void
+  emptyTitle: string
+  emptyDescription: string
+}) {
+  if (rows.length === 0) {
+    return <EmptyState title={emptyTitle} description={emptyDescription} />
+  }
+
+  return (
+    <>
+      <div className="hidden p-4 md:block">
+        <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-[20%]">Solicitud</TableHead>
+                <TableHead className="w-[24%]">Socio</TableHead>
+                <TableHead className="w-[16%] text-right">Monto</TableHead>
+                <TableHead className="w-[22%]">Estado</TableHead>
+                <TableHead className="w-[18%] text-right">Acción</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="py-3">
+                    <p className="break-words font-mono text-[11px] font-semibold text-slate-950">
+                      {row.applicationCode}
+                    </p>
+                    <p className="break-words text-[11px] leading-snug text-slate-600">
+                      {row.product.name}
+                    </p>
+                  </TableCell>
+                  <TableCell className="py-3">
+                    <p className="break-words font-semibold leading-snug text-slate-950">
+                      {row.member.name}
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      {row.member.memberCode}
+                      {row.memberPhone ? ` · ${row.memberPhone}` : ''}
+                    </p>
+                  </TableCell>
+                  <TableCell className="py-3 text-right">
+                    <p className="font-semibold tabular-nums text-slate-950">
+                      {money(row.recommendedAmount ?? row.amountRequested)}
+                    </p>
+                    <p className="text-[11px] text-slate-600">{row.termMonths} meses</p>
+                  </TableCell>
+                  <TableCell className="py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <Badge tone={statusTone(row.status)}>
+                        {creditApprovalStatusLabel(row.status)}
+                      </Badge>
+                      {row.signedDocument ? (
+                        <Badge tone="green">Documento firmado</Badge>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell className="py-3 text-right">
+                    <Button
+                      size="sm"
+                      variant={row.status === 'en_revision_gerencia' ? 'primary' : 'secondary'}
+                      className="max-w-full whitespace-normal px-2 py-1 text-left"
+                      onClick={() => onOpen(row.id)}
+                    >
+                      {row.status === 'en_revision_gerencia' && canApprove
+                        ? 'Revisar y decidir'
+                        : 'Ver detalle'}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      <div className="space-y-3 p-4 md:hidden">
+        {rows.map((row) => (
+          <Card key={row.id} className="p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="break-words font-mono text-[11px] font-semibold text-slate-950">
+                  {row.applicationCode}
+                </p>
+                <p className="break-words text-sm font-semibold leading-snug text-slate-950">
+                  {row.member.name}
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  {row.member.memberCode} · {row.product.name}
+                </p>
+              </div>
+              <Badge tone={statusTone(row.status)}>
+                {creditApprovalStatusLabel(row.status)}
+              </Badge>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <p className="text-[10.5px] font-medium text-slate-600">Monto</p>
+                <p className="font-semibold tabular-nums text-slate-950">
+                  {money(row.recommendedAmount ?? row.amountRequested)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10.5px] font-medium text-slate-600">Plazo / Destino</p>
+                <p className="font-medium leading-snug text-slate-950">{row.termMonths} meses</p>
+                <p className="line-clamp-2 text-[11px] text-slate-600">{row.purpose}</p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant={row.status === 'en_revision_gerencia' ? 'primary' : 'secondary'}
+              className="mt-3 w-full justify-center whitespace-normal"
+              onClick={() => onOpen(row.id)}
+            >
+              {row.status === 'en_revision_gerencia' && canApprove
+                ? 'Revisar y decidir'
+                : 'Ver detalle'}
+            </Button>
+          </Card>
+        ))}
+      </div>
+    </>
+  )
+}
+
 function CreditApprovalDetailModal({
   applicationId,
   onClose,
@@ -483,6 +454,7 @@ function CreditApprovalDetailModal({
   onDecided: (message: string) => void
 }) {
   const detail = useCreditApplication(applicationId)
+  const configuration = useConfiguration()
   const managementReview = useManagementReview()
   const canApprove = useAuthStore((state) => state.can('loans.presidency_approve'))
   const [panel, setPanel] = useState<'approve' | 'reject' | null>(null)
@@ -516,14 +488,16 @@ function CreditApprovalDetailModal({
   const disbursementLabel = application.loan
     ? application.loan.disbursedOn
       ? `Desembolsado el ${dateOnly(application.loan.disbursedOn)}`
-      : 'Pendiente de desembolso'
+      : application.status === 'por_desembolsar' || application.status === 'aprobada_gerencia'
+        ? 'Por desembolsar (entrega pendiente)'
+        : 'Pendiente de desembolso'
     : 'Pendiente de desembolso'
 
   async function handleDownloadPdf() {
     setPdfError('')
     setGeneratingPdf(true)
     try {
-      await downloadApplicationPdf(application)
+      await downloadApplicationPdf(application, configuration.data?.comiteIntegrantes ?? [])
     } catch (error) {
       setPdfError(getErrorMessage(error))
     } finally {
@@ -544,8 +518,8 @@ function CreditApprovalDetailModal({
       })
       onDecided(
         decision === 'approve'
-          ? `Solicitud ${application.applicationCode} aprobada por Gerencia (APROBADA_GERENCIA).`
-          : `Solicitud ${application.applicationCode} rechazada por Gerencia (RECHAZADA_GERENCIA).`,
+          ? `Solicitud ${application.applicationCode} aprobada por Gerencia: pasa a POR_DESEMBOLSAR. El desembolso se registra al entregar el capital.`
+          : `Solicitud ${application.applicationCode} rechazada por Gerencia (RECHAZADO).`,
       )
     } catch {
       // El error se muestra desde managementReview.error.
@@ -619,6 +593,13 @@ function CreditApprovalDetailModal({
           )}
         </div>
 
+        <SignedDocumentPanel
+          applicationId={application.id}
+          status={application.status}
+          signedDocument={application.signedDocument}
+          allowUpload={isPending && !application.signedDocument && canDecide}
+        />
+
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
@@ -626,45 +607,60 @@ function CreditApprovalDetailModal({
             loading={generatingPdf}
             onClick={() => void handleDownloadPdf()}
           >
-            Descargar PDF oficial A4
+            Descargar PDF oficial A4 (con firmas)
           </Button>
           <span className="text-[11px] text-[var(--muted-foreground)]">
-            Genera la Solicitud de Crédito en formato oficial A4 con los datos disponibles del expediente.
+            Genera la Solicitud de Crédito oficial A4 de 2 páginas con las 6 secciones y los bloques
+            de firma de Comité de Crédito, Garante y Responsable (Socio).
           </span>
         </div>
 
         {isPending ? (
           canDecide ? (
             panel === null ? (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  icon={<BadgeCheck size={14} />}
-                  onClick={() => {
-                    managementReview.reset()
-                    setPanel('approve')
-                  }}
-                >
-                  Aprobación final de Gerencia
-                </Button>
-                <Button
-                  variant="danger"
-                  icon={<XCircle size={14} />}
-                  onClick={() => {
-                    managementReview.reset()
-                    setPanel('reject')
-                  }}
-                >
-                  Rechazo / Observación
-                </Button>
+              <div className="space-y-3">
+                {!application.signedDocument ? (
+                  <Alert tone="warning" title="Falta el documento firmado">
+                    No se puede aprobar en Gerencia hasta que se suba el documento firmado por el
+                    Comité de Crédito, el Garante y el Responsable (Socio).
+                  </Alert>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    icon={<BadgeCheck size={14} />}
+                    disabled={!application.signedDocument}
+                    title={
+                      !application.signedDocument
+                        ? 'Sube primero el documento firmado'
+                        : 'Aprobar y pasar a POR_DESEMBOLSAR'
+                    }
+                    onClick={() => {
+                      managementReview.reset()
+                      setPanel('approve')
+                    }}
+                  >
+                    Aprobación final de Gerencia
+                  </Button>
+                  <Button
+                    variant="danger"
+                    icon={<XCircle size={14} />}
+                    onClick={() => {
+                      managementReview.reset()
+                      setPanel('reject')
+                    }}
+                  >
+                    Rechazo / Observación
+                  </Button>
+                </div>
               </div>
             ) : panel === 'approve' ? (
               <GerenciaDecisionForm
                 title="Aprobación final de Gerencia"
-                description="La solicitud pasará a APROBADA_GERENCIA. Queda registrado el usuario, rol, fecha y observación de Gerencia."
-                confirmLabel="Aprobar en Gerencia"
+                description="La solicitud pasará a POR_DESEMBOLSAR. Queda registrado el usuario, rol, fecha y observación de Gerencia. El desembolso real se registra después en Créditos → Gerencia y Desembolso."
+                confirmLabel="Aprobar en Gerencia (POR_DESEMBOLSAR)"
                 decision="approve"
                 suggestedAmount={suggestedAmount}
-                defaultObservation="Aprobado por Gerencia."
+                defaultObservation="Aprobado por Gerencia. Pasa a POR_DESEMBOLSAR."
                 loading={managementReview.isPending}
                 onCancel={() => setPanel(null)}
                 onSubmit={(observation, amountApproved) =>
@@ -674,7 +670,7 @@ function CreditApprovalDetailModal({
             ) : (
               <GerenciaDecisionForm
                 title="Rechazo / Observación de Gerencia"
-                description="La solicitud pasará a RECHAZADA_GERENCIA. El motivo u observación es obligatorio y queda en la auditoría."
+                description="La solicitud pasará a RECHAZADO. El motivo u observación es obligatorio y queda en la auditoría."
                 confirmLabel="Registrar rechazo"
                 decision="reject"
                 loading={managementReview.isPending}

@@ -29,6 +29,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { useCreditWindowMembers, useSubmitOfficialCreditRequest } from '@/features/credit/hooks'
+import { useConfiguration } from '@/features/configuration/hooks'
 import {
   creditRequestPdfFileName,
   generateCreditRequestPdf,
@@ -90,12 +91,16 @@ const BASE_VALUES: CreditRequestValues = {
   comite_observacion: '',
   comite_1_nombre: '',
   comite_1_cedula: '',
+  comite_1_cargo: '',
   comite_2_nombre: '',
   comite_2_cedula: '',
+  comite_2_cargo: '',
   comite_3_nombre: '',
   comite_3_cedula: '',
+  comite_3_cargo: '',
   comite_4_nombre: '',
   comite_4_cedula: '',
+  comite_4_cargo: '',
 }
 
 function createInitialValues(): CreditRequestValues {
@@ -173,10 +178,12 @@ function calculateAge(birthDate: string | null): string {
 
 export default function CreditRequestForm() {
   const membersQuery = useCreditWindowMembers()
+  const configurationQuery = useConfiguration()
   const submitOfficialRequest = useSubmitOfficialCreditRequest()
   const [selectedMemberId, setSelectedMemberId] = useState('')
   const memberDetail = useMemberDetail(selectedMemberId || null)
   const prefilledMemberRef = useRef<string | null>(null)
+  const prefilledCommitteeRef = useRef(false)
   const [values, setValues] = useState<CreditRequestValues>(() => createInitialValues())
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
@@ -184,6 +191,31 @@ export default function CreditRequestForm() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [submitSuccess, setSubmitSuccess] = useState('')
+
+  function applyCommitteeConfiguration(current: CreditRequestValues): CreditRequestValues {
+    const members = configurationQuery.data?.comiteIntegrantes ?? []
+    if (members.length === 0) return current
+    const next: CreditRequestValues = { ...current }
+    const slots = [1, 2, 3, 4] as const
+    slots.forEach((slot, index) => {
+      const member = members[index]
+      if (!member) return
+      const nameKey = `comite_${slot}_nombre` as const
+      const cedulaKey = `comite_${slot}_cedula` as const
+      const cargoKey = `comite_${slot}_cargo` as const
+      if (!next[nameKey]) next[nameKey] = member.nombre ?? ''
+      if (!next[cedulaKey]) next[cedulaKey] = member.cedula ?? ''
+      if (!next[cargoKey]) next[cargoKey] = member.cargo ?? ''
+    })
+    return next
+  }
+
+  useEffect(() => {
+    const members = configurationQuery.data?.comiteIntegrantes ?? []
+    if (prefilledCommitteeRef.current || members.length === 0) return
+    prefilledCommitteeRef.current = true
+    setValues((current) => applyCommitteeConfiguration(current))
+  }, [configurationQuery.data])
 
   useEffect(() => {
     const detail = memberDetail.data
@@ -273,7 +305,22 @@ export default function CreditRequestForm() {
   function resetForm() {
     prefilledMemberRef.current = null
     setSelectedMemberId('')
-    setValues(createInitialValues())
+    setValues((current) => ({
+      ...createInitialValues(),
+      usuario_numero: '',
+      comite_1_nombre: current.comite_1_nombre,
+      comite_1_cedula: current.comite_1_cedula,
+      comite_1_cargo: current.comite_1_cargo,
+      comite_2_nombre: current.comite_2_nombre,
+      comite_2_cedula: current.comite_2_cedula,
+      comite_2_cargo: current.comite_2_cargo,
+      comite_3_nombre: current.comite_3_nombre,
+      comite_3_cedula: current.comite_3_cedula,
+      comite_3_cargo: current.comite_3_cargo,
+      comite_4_nombre: current.comite_4_nombre,
+      comite_4_cedula: current.comite_4_cedula,
+      comite_4_cargo: current.comite_4_cargo,
+    }))
     setError('')
     setSuccess('')
     setSubmitError('')
@@ -868,7 +915,7 @@ export default function CreditRequestForm() {
 
       <SectionCard
         title="6. Observación y Comité de Crédito"
-        description="Observación del Comité de Crédito y datos de los integrantes del Comité."
+        description="Observación del Comité de Crédito y datos de los integrantes con su cargo (se imprimen en el bloque de firmas del PDF oficial)."
         icon={<Users size={16} />}
       >
         <FormGrid>
@@ -886,6 +933,7 @@ export default function CreditRequestForm() {
           {([1, 2, 3, 4] as const).map((index) => {
             const nameKey = `comite_${index}_nombre` as const
             const cedulaKey = `comite_${index}_cedula` as const
+            const cargoKey = `comite_${index}_cargo` as const
             return (
               <div
                 key={index}
@@ -900,12 +948,20 @@ export default function CreditRequestForm() {
                     name={nameKey}
                     value={values[nameKey]}
                     onChange={(value) => update(nameKey, value)}
+                    className="sm:col-span-2"
                   />
                   <TextInput
                     label="Cédula"
                     name={cedulaKey}
                     value={values[cedulaKey]}
                     onChange={(value) => update(cedulaKey, value)}
+                  />
+                  <TextInput
+                    label="Cargo"
+                    name={cargoKey}
+                    value={values[cargoKey]}
+                    onChange={(value) => update(cargoKey, value)}
+                    placeholder="Ej. Presidente del Comité"
                   />
                 </FormGrid>
               </div>

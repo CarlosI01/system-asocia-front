@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { creditApi, type SubmitOfficialCreditRequestInput } from '@/features/credit/api'
+import {
+  creditApi,
+  type SubmitOfficialCreditRequestInput,
+  type UploadSignedDocumentInput,
+} from '@/features/credit/api'
 import { useQueryScope } from '@/lib/queryScope'
 import { newIdempotencyKey } from '@/lib/idempotency'
 
@@ -70,6 +74,20 @@ export function useManagementReview() {
   return useMutation({
     mutationFn: ({ applicationId, input }: { applicationId: string; input: Record<string, unknown> }) =>
       creditApi.managementReview(applicationId, input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUploadSignedDocument() {
+  const invalidate = useInvalidateCredit()
+  return useMutation({
+    mutationFn: ({
+      applicationId,
+      input,
+    }: {
+      applicationId: string
+      input: UploadSignedDocumentInput
+    }) => creditApi.uploadSignedDocument(applicationId, input),
     onSuccess: invalidate,
   })
 }

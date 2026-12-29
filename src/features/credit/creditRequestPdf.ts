@@ -61,12 +61,16 @@ export type CreditRequestValues = {
   comite_observacion: string
   comite_1_nombre: string
   comite_1_cedula: string
+  comite_1_cargo: string
   comite_2_nombre: string
   comite_2_cedula: string
+  comite_2_cargo: string
   comite_3_nombre: string
   comite_3_cedula: string
+  comite_3_cargo: string
   comite_4_nombre: string
   comite_4_cedula: string
+  comite_4_cargo: string
 }
 
 const PAGE_WIDTH = 595.28
@@ -558,36 +562,115 @@ function drawHeader(
   return 756
 }
 
+function drawPartySignatureBox(
+  page: PDFPage,
+  x: number,
+  topY: number,
+  width: number,
+  height: number,
+  fonts: PdfFonts,
+  options: {
+    title: string
+    name: string
+    detail?: string
+    caption: string
+  },
+): void {
+  page.drawRectangle({
+    x,
+    y: topY - height,
+    width,
+    height,
+    borderColor: BLACK,
+    borderWidth: 0.9,
+    color: WHITE,
+  })
+
+  const title = sanitizeForPdf(options.title)
+  const titleSize = 7.2
+  const titleWidth = fonts.bold.widthOfTextAtSize(title, titleSize)
+  page.drawText(title, {
+    x: x + Math.max(4, (width - titleWidth) / 2),
+    y: topY - 11.5,
+    size: titleSize,
+    font: fonts.bold,
+    color: BLACK,
+  })
+
+  const nameLine = options.name.trim()
+    ? `NOMBRE: ${options.name.trim()}`
+    : 'NOMBRE: ________________________________'
+  const name = fitText(nameLine, fonts.regular, 7.2, width - 14)
+  if (name.text) {
+    page.drawText(name.text, {
+      x: x + 7,
+      y: topY - 26,
+      size: name.size,
+      font: fonts.regular,
+      color: BLACK,
+    })
+  }
+
+  if (options.detail) {
+    const detail = fitText(options.detail, fonts.regular, 6.4, width - 14)
+    if (detail.text) {
+      page.drawText(detail.text, {
+        x: x + 7,
+        y: topY - 37,
+        size: detail.size,
+        font: fonts.regular,
+        color: BLACK,
+      })
+    }
+  }
+
+  const lineY = topY - height + 23
+  page.drawLine({
+    start: { x: x + 16, y: lineY },
+    end: { x: x + width - 16, y: lineY },
+    thickness: 0.8,
+    color: BLACK,
+  })
+
+  const caption = sanitizeForPdf(options.caption)
+  const captionSize = 6.2
+  const captionWidth = fonts.bold.widthOfTextAtSize(caption, captionSize)
+  page.drawText(caption, {
+    x: x + Math.max(4, (width - captionWidth) / 2),
+    y: topY - height + 11,
+    size: captionSize,
+    font: fonts.bold,
+    color: BLACK,
+  })
+}
+
 function drawSignatureBoxes(
   page: PDFPage,
   topY: number,
   height: number,
   fonts: PdfFonts,
+  values: CreditRequestValues,
 ): number {
-  const gap = 16
+  const gap = 14
   const width = (CONTENT_WIDTH - gap) / 2
-  const labels = ['FIRMA DEL SOLICITANTE', 'FIRMA DEL GARANTE']
+  const hasGarante = Boolean(values.garante_nombre.trim() || values.garante_cedula.trim())
 
-  labels.forEach((label, index) => {
-    const x = MARGIN + index * (width + gap)
-    page.drawRectangle({
-      x,
-      y: topY - height,
-      width,
-      height,
-      borderColor: BLACK,
-      borderWidth: 0.9,
-      color: WHITE,
-    })
-    const size = 7.8
-    const labelWidth = fonts.bold.widthOfTextAtSize(label, size)
-    page.drawText(label, {
-      x: x + (width - labelWidth) / 2,
-      y: topY - height + 8,
-      size,
-      font: fonts.bold,
-      color: BLACK,
-    })
+  drawPartySignatureBox(page, MARGIN, topY, width, height, fonts, {
+    title: 'GARANTE (SI APLICA)',
+    name: values.garante_nombre,
+    detail: values.garante_cedula.trim()
+      ? `CÉDULA: ${values.garante_cedula.trim()}`
+      : 'Firma si aplica según los datos de la sección 4',
+    caption: hasGarante ? 'FIRMA DEL GARANTE' : 'FIRMA DEL GARANTE (SI APLICA)',
+  })
+
+  drawPartySignatureBox(page, MARGIN + width + gap, topY, width, height, fonts, {
+    title: 'RESPONSABLE / SOCIO SOLICITANTE',
+    name: values.solicitante_nombre,
+    detail: values.solicitante_cedula.trim()
+      ? `CÉDULA: ${values.solicitante_cedula.trim()}`
+      : 'Socio solicitante del crédito',
+    caption: 'FIRMA DEL RESPONSABLE (SOCIO)',
   })
 
   return topY - height
@@ -628,15 +711,19 @@ function drawCommitteeTable(
   values: CreditRequestValues,
   fonts: PdfFonts,
 ): number {
-  const headerHeight = 20
-  const rowHeight = 32
+  const titleHeight = 18
+  const headerHeight = 18
+  const rowHeight = 30
   const columns = [
-    { label: 'NOMBRES Y APELLIDOS', ratio: 0.55 },
-    { label: 'CÉDULA', ratio: 0.22 },
-    { label: 'FIRMA', ratio: 0.23 },
+    { label: 'NOMBRES Y APELLIDOS', ratio: 0.38 },
+    { label: 'CARGO', ratio: 0.24 },
+    { label: 'CÉDULA', ratio: 0.16 },
+    { label: 'FIRMA', ratio: 0.22 },
   ]
-  const totalHeight = headerHeight + rowHeight * 4
+  const totalHeight = titleHeight + headerHeight + rowHeight * 4
   const bottomY = topY - totalHeight
+  const headerTop = topY - titleHeight
+  const headerBottom = headerTop - headerHeight
 
   page.drawRectangle({
     x: MARGIN,
@@ -648,6 +735,26 @@ function drawCommitteeTable(
     color: WHITE,
   })
 
+  page.drawRectangle({
+    x: MARGIN,
+    y: headerTop,
+    width: CONTENT_WIDTH,
+    height: titleHeight,
+    borderColor: BLACK,
+    borderWidth: 0.8,
+    color: LIGHT_FILL,
+  })
+
+  const committeeTitle = sanitizeForPdf('COMITÉ DE CRÉDITO · INTEGRANTES Y FIRMAS')
+  const committeeTitleSize = 8.1
+  page.drawText(committeeTitle, {
+    x: (PAGE_WIDTH - fonts.bold.widthOfTextAtSize(committeeTitle, committeeTitleSize)) / 2,
+    y: headerTop + 5.3,
+    size: committeeTitleSize,
+    font: fonts.bold,
+    color: BLACK,
+  })
+
   const colWidths = columns.map((col) => col.ratio * CONTENT_WIDTH)
   const colXs = [MARGIN]
   for (let index = 0; index < colWidths.length - 1; index += 1) {
@@ -657,39 +764,45 @@ function drawCommitteeTable(
   for (let index = 1; index < colXs.length; index += 1) {
     page.drawLine({
       start: { x: colXs[index]!, y: bottomY },
-      end: { x: colXs[index]!, y: topY },
+      end: { x: colXs[index]!, y: headerTop },
       thickness: 0.8,
       color: BLACK,
     })
   }
 
   page.drawLine({
-    start: { x: MARGIN, y: topY - headerHeight },
-    end: { x: PAGE_WIDTH - MARGIN, y: topY - headerHeight },
+    start: { x: MARGIN, y: headerTop },
+    end: { x: PAGE_WIDTH - MARGIN, y: headerTop },
+    thickness: 0.8,
+    color: BLACK,
+  })
+  page.drawLine({
+    start: { x: MARGIN, y: headerBottom },
+    end: { x: PAGE_WIDTH - MARGIN, y: headerBottom },
     thickness: 0.8,
     color: BLACK,
   })
 
   columns.forEach((column, index) => {
-    const labelWidth = fonts.bold.widthOfTextAtSize(column.label, 7)
+    const labelWidth = fonts.bold.widthOfTextAtSize(column.label, 6.8)
     page.drawText(column.label, {
       x: colXs[index]! + (colWidths[index]! - labelWidth) / 2,
-      y: topY - 13.5,
-      size: 7,
+      y: headerBottom + 6.3,
+      size: 6.8,
       font: fonts.bold,
       color: BLACK,
     })
   })
 
   const rows = [
-    { name: values.comite_1_nombre, cedula: values.comite_1_cedula },
-    { name: values.comite_2_nombre, cedula: values.comite_2_cedula },
-    { name: values.comite_3_nombre, cedula: values.comite_3_cedula },
-    { name: values.comite_4_nombre, cedula: values.comite_4_cedula },
+    { name: values.comite_1_nombre, cargo: values.comite_1_cargo, cedula: values.comite_1_cedula },
+    { name: values.comite_2_nombre, cargo: values.comite_2_cargo, cedula: values.comite_2_cedula },
+    { name: values.comite_3_nombre, cargo: values.comite_3_cargo, cedula: values.comite_3_cedula },
+    { name: values.comite_4_nombre, cargo: values.comite_4_cargo, cedula: values.comite_4_cedula },
   ]
 
   rows.forEach((row, index) => {
-    const rowTop = topY - headerHeight - index * rowHeight
+    const rowTop = headerBottom - index * rowHeight
     const rowBottom = rowTop - rowHeight
     if (index > 0) {
       page.drawLine({
@@ -701,7 +814,7 @@ function drawCommitteeTable(
     }
     const baseline = rowBottom + 11
 
-    const name = fitText(row.name, fonts.regular, 8, colWidths[0]! - 8)
+    const name = fitText(row.name, fonts.regular, 7.8, colWidths[0]! - 8)
     if (name.text) {
       page.drawText(name.text, {
         x: colXs[0]! + 4,
@@ -712,18 +825,36 @@ function drawCommitteeTable(
       })
     }
 
-    const cedula = fitText(row.cedula, fonts.regular, 8, colWidths[1]! - 8)
+    const cargo = fitText(row.cargo, fonts.regular, 7.4, colWidths[1]! - 8)
+    if (cargo.text) {
+      page.drawText(cargo.text, {
+        x: colXs[1]! + 4,
+        y: baseline,
+        size: cargo.size,
+        font: fonts.regular,
+        color: BLACK,
+      })
+    }
+
+    const cedula = fitText(row.cedula, fonts.regular, 7.8, colWidths[2]! - 8)
     if (cedula.text) {
       page.drawText(cedula.text, {
         x:
-          colXs[1]! +
-          (colWidths[1]! - fonts.regular.widthOfTextAtSize(cedula.text, cedula.size)) / 2,
+          colXs[2]! +
+          (colWidths[2]! - fonts.regular.widthOfTextAtSize(cedula.text, cedula.size)) / 2,
         y: baseline,
         size: cedula.size,
         font: fonts.regular,
         color: BLACK,
       })
     }
+
+    page.drawLine({
+      start: { x: colXs[3]! + 10, y: rowBottom + 11 },
+      end: { x: colXs[3]! + colWidths[3]! - 10, y: rowBottom + 11 },
+      thickness: 0.7,
+      color: BLACK,
+    })
   })
 
   return bottomY
@@ -876,20 +1007,22 @@ function drawPageTwo(
 ): void {
   drawCornerDecorations(page)
   let y = drawSectionBar(page, 806, 'OBSERVACIONES', fonts)
-  y = drawTextBox(page, y, 130, values.observaciones, fonts)
+  y = drawTextBox(page, y, 122, values.observaciones, fonts)
   y -= 8
 
   y = drawSectionBar(page, y, '6.- FIRMAS RESPONSABLES', fonts)
-  y = drawSignatureBoxes(page, y, 78, fonts)
+  // (a) Integrantes del Comité de Crédito con nombre, cargo, cédula y firma.
+  y = drawCommitteeTable(page, y, values, fonts)
+  y -= 6
+  // (b) Garante (si aplica) y (c) Responsable / Socio solicitante.
+  y = drawSignatureBoxes(page, y, 78, fonts, values)
   y -= 10
 
-  y = drawCommitteeTitleBox(page, y, 32, fonts)
-  y -= 8
+  y = drawCommitteeTitleBox(page, y, 30, fonts)
+  y -= 6
   y = drawSmallLabel(page, y, 'OBSERVACIÓN:', fonts)
-  y = drawTextBox(page, y, 84, values.comite_observacion, fonts)
-  y -= 12
+  y = drawTextBox(page, y, 82, values.comite_observacion, fonts)
 
-  drawCommitteeTable(page, y, values, fonts)
   drawFooter(page, 'Página 2 de 2', fonts)
 }
 

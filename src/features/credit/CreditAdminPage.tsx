@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Download,
   FilePlus,
   HandCoins,
   MessageCircle,
@@ -24,7 +25,6 @@ import {
   Button,
   Card,
   CardHeader,
-  DataTable,
   Field,
   FormGrid,
   Input,
@@ -87,6 +87,11 @@ import {
 } from '@/lib/whatsapp'
 import { useAuthStore } from '@/stores/useAuthStore'
 import CreditRequestForm from '@/features/credit/CreditRequestForm'
+import { useConfiguration } from '@/features/configuration/hooks'
+import {
+  SignedDocumentPanel,
+  downloadApplicationPdf,
+} from '@/features/credit/CreditWorkflow'
 
 type AdminTab = 'solicitud' | 'comite' | 'gerencia' | 'nomina' | 'catalogo'
 type DetailMode = 'comite' | 'gerencia'
@@ -249,165 +254,201 @@ export default function CreditAdminPage() {
 /* Comité / Mesa de Crédito                                                 */
 /* ======================================================================== */
 
-function CommitteeTab() {
-  const query = useCommitteeApplications()
-  const [detailId, setDetailId] = useState<string | null>(null)
-  const pendientes = query.data?.pendientes ?? []
-  const historial = query.data?.historial ?? []
+function WorkflowApplicationsTable({
+  rows,
+  emptyTitle,
+  emptyDescription,
+  actionLabel,
+  onAction,
+  actionIcon,
+  actionVariant = () => 'secondary',
+  showViability = false,
+  showDecision = false,
+}: {
+  rows: CreditAdminApplication[]
+  emptyTitle: string
+  emptyDescription: string
+  actionLabel: (row: CreditAdminApplication) => string
+  onAction: (row: CreditAdminApplication) => void
+  actionIcon?: (row: CreditAdminApplication) => ReactNode
+  actionVariant?: (row: CreditAdminApplication) => 'primary' | 'secondary'
+  showViability?: boolean
+  showDecision?: boolean
+}) {
+  if (rows.length === 0) {
+    return <EmptyState title={emptyTitle} description={emptyDescription} />
+  }
 
-  const pendingColumns: Array<Column<CreditAdminApplication>> = [
-    {
-      key: 'code',
-      header: 'Solicitud',
-      cell: (row) => (
-        <div>
-          <p className="font-mono text-[11px] font-semibold">{row.applicationCode}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.product.name}</p>
+  return (
+    <>
+      <div className="hidden p-4 md:block">
+        <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-[21%]">Solicitud</TableHead>
+                <TableHead className="w-[25%]">Socio</TableHead>
+                <TableHead className="w-[17%] text-right">Monto</TableHead>
+                <TableHead className="w-[19%]">Estado</TableHead>
+                <TableHead className="w-[18%] text-right">Acción</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="py-3">
+                    <p className="break-words font-mono text-[11px] font-semibold text-slate-950">
+                      {row.applicationCode}
+                    </p>
+                    <p className="break-words text-[11px] leading-snug text-slate-600">
+                      {row.product.name}
+                    </p>
+                  </TableCell>
+                  <TableCell className="py-3">
+                    <p className="break-words font-semibold leading-snug text-slate-950">
+                      {row.member.name}
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      {row.member.memberCode} · {dateOnly(row.createdAt)}
+                    </p>
+                    {showViability ? (
+                      <div className="mt-1">
+                        <ViabilityBadge viability={row.viability ?? null} />
+                      </div>
+                    ) : null}
+                    {showDecision && row.committeeDecision ? (
+                      <p className="mt-1 line-clamp-2 text-[10.5px] leading-snug text-slate-600">
+                        {decisionResultLabel(row.committeeDecision.decision)} ·{' '}
+                        {row.committeeDecision.reason}
+                      </p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="py-3 text-right">
+                    <p className="font-semibold tabular-nums text-slate-950">
+                      {money(row.recommendedAmount ?? row.amountRequested)}
+                    </p>
+                    <p className="text-[11px] leading-snug text-slate-600">
+                      {row.termMonths} meses · {modalityLabel(row.modalidadPago)}
+                    </p>
+                  </TableCell>
+                  <TableCell className="py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>
+                      {row.signedDocument ? (
+                        <Badge tone="green">Documento firmado</Badge>
+                      ) : row.status === 'pendiente_firma' ? (
+                        <Badge tone="amber">Falta documento firmado</Badge>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell className="py-3 text-right">
+                    <Button
+                      size="sm"
+                      variant={actionVariant(row)}
+                      icon={actionIcon?.(row)}
+                      className="max-w-full whitespace-normal px-2 py-1 text-left"
+                      onClick={() => onAction(row)}
+                    >
+                      {actionLabel(row)}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
-      ),
-    },
-    {
-      key: 'member',
-      header: 'Socio',
-      cell: (row) => (
-        <div>
-          <p className="font-medium">{row.member.name}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.member.memberCode}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'amount',
-      header: 'Monto',
-      cell: (row) => <span className="tabular-nums">{money(row.amountRequested)}</span>,
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-    {
-      key: 'term',
-      header: 'Plazo / Modalidad',
-      cell: (row) => (
-        <div>
-          <span>{row.termMonths} meses</span>
-          <p className="text-[11px] text-[var(--muted-foreground)]">
-            {modalityLabel(row.modalidadPago)}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'viability',
-      header: 'Viabilidad',
-      cell: (row) => <ViabilityBadge viability={row.viability} />,
-    },
-    { key: 'date', header: 'Recibida', cell: (row) => dateOnly(row.createdAt) },
-    {
-      key: 'action',
-      header: '',
-      cell: (row) => (
-        <Button size="sm" icon={<ShieldCheck size={13} />} onClick={() => setDetailId(row.id)}>
-          Dictaminar
-        </Button>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-  ]
+      </div>
 
-  const historyColumns: Array<Column<CreditAdminApplication>> = [
-    {
-      key: 'code',
-      header: 'Solicitud',
-      cell: (row) => (
-        <div>
-          <p className="font-mono text-[11px] font-semibold">{row.applicationCode}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.product.name}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'member',
-      header: 'Socio',
-      cell: (row) => (
-        <div>
-          <p className="font-medium">{row.member.name}</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">{row.member.memberCode}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'committee',
-      header: 'Dictamen del Comité',
-      cell: (row) => {
-        const decision = row.committeeDecision
-        if (!decision) return <span className="text-[11px] text-[var(--muted-foreground)]">—</span>
-        return (
-          <div className="max-w-[260px]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={decisionTone(decision.decision)}>
-                {decisionResultLabel(decision.decision)}
-              </Badge>
-              {decision.amountApproved ? (
-                <span className="text-[11px] tabular-nums">{money(decision.amountApproved)}</span>
+      <div className="space-y-3 p-4 md:hidden">
+        {rows.map((row) => (
+          <Card key={row.id} className="p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="break-words font-mono text-[11px] font-semibold text-slate-950">
+                  {row.applicationCode}
+                </p>
+                <p className="break-words text-sm font-semibold leading-snug text-slate-950">
+                  {row.member.name}
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  {row.member.memberCode} · {row.product.name}
+                </p>
+              </div>
+              <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <p className="text-[10.5px] font-medium text-slate-600">Monto</p>
+                <p className="font-semibold tabular-nums text-slate-950">
+                  {money(row.recommendedAmount ?? row.amountRequested)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10.5px] font-medium text-slate-600">Plazo / Modalidad</p>
+                <p className="font-medium leading-snug text-slate-950">
+                  {row.termMonths} meses · {modalityLabel(row.modalidadPago)}
+                </p>
+              </div>
+              {showViability ? (
+                <div className="col-span-2">
+                  <ViabilityBadge viability={row.viability ?? null} />
+                </div>
+              ) : null}
+              {showDecision && row.committeeDecision ? (
+                <div className="col-span-2 rounded-lg border border-[var(--border)] bg-[#fafbfa] p-2 text-[11px] leading-snug text-slate-700">
+                  <span className="font-semibold text-slate-950">
+                    {decisionResultLabel(row.committeeDecision.decision)}:
+                  </span>{' '}
+                  {row.committeeDecision.reason}
+                </div>
               ) : null}
             </div>
-            <p className="mt-1 line-clamp-2 text-[11px] text-[var(--muted-foreground)]">
-              {decision.reason}
-            </p>
-            <p className="text-[10.5px] text-[var(--muted-foreground)]">
-              {decision.decidedAt ? dateTime(decision.decidedAt) : '—'}
-              {decision.actorRole ? ` · ${decision.actorRole}` : ''}
-            </p>
-          </div>
-        )
-      },
-    },
-    {
-      key: 'viability',
-      header: 'Viabilidad',
-      cell: (row) => <ViabilityBadge viability={row.viability} />,
-    },
-    {
-      key: 'status',
-      header: 'Estado actual',
-      cell: (row) => <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>,
-    },
-    {
-      key: 'action',
-      header: '',
-      cell: (row) => (
-        <Button size="sm" variant="secondary" onClick={() => setDetailId(row.id)}>
-          Ver
-        </Button>
-      ),
-      className: 'text-right',
-      headerClassName: 'text-right',
-    },
-  ]
+            <Button
+              size="sm"
+              variant={actionVariant(row)}
+              icon={actionIcon?.(row)}
+              className="mt-3 w-full justify-center whitespace-normal"
+              onClick={() => onAction(row)}
+            >
+              {actionLabel(row)}
+            </Button>
+          </Card>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function CommitteeTab() {
+  const query = useCommitteeApplications()
+  const [detail, setDetail] = useState<{ id: string; notice?: string } | null>(null)
+  const pendientes = query.data?.pendientes ?? []
+  const pendientesFirma = query.data?.pendientesFirma ?? []
+  const historial = query.data?.historial ?? []
 
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard
-          label="Pendientes de Comité"
+          label="Pendientes de dictamen"
           value={number(pendientes.length)}
           tone="amber"
           icon={<Clock size={15} />}
-          hint="Solicitudes en estado RECIBIDA_COMITE"
+          hint="Solicitudes en estado EN_REVISION_COMITE"
         />
         <StatCard
-          label="Dictaminadas por Comité"
-          value={number(historial.length)}
+          label="Pendientes de firma"
+          value={number(pendientesFirma.length)}
           tone="blue"
-          icon={<BadgeCheck size={15} />}
-          hint="Historial aprobado o rechazado en Comité"
+          icon={<Paperclip size={15} />}
+          hint="Aprobadas por Comité · falta subir PDF firmado"
         />
         <StatCard
-          label="Separación de funciones"
-          value="Solo Comité"
-          tone="green"
-          icon={<ShieldCheck size={15} />}
-          hint="Sin botones de desembolso ni contabilidad"
+          label="Historial del Comité"
+          value={number(historial.length)}
+          tone="violet"
+          icon={<BadgeCheck size={15} />}
+          hint="En Gerencia, por desembolsar, desembolsadas o rechazadas"
         />
       </div>
 
@@ -422,42 +463,64 @@ function CommitteeTab() {
           <Card>
             <CardHeader
               title="Solicitudes recibidas · pendientes de dictamen"
-              description="Solicitudes en estado RECIBIDA_COMITE con su dictamen de viabilidad (antigüedad mínima 3 meses). Al aprobar se crea el crédito formal con tasa congelada y se remite a Gerencia; al rechazar, se exige motivo."
+              description="Solicitudes en EN_REVISION_COMITE con su dictamen de viabilidad (antigüedad mínima 3 meses). Al aprobar, la solicitud pasa a PENDIENTE_FIRMA para descargar el PDF oficial con los bloques de firma de Comité, Garante y Responsable; al rechazar, se exige motivo."
               icon={<ShieldCheck size={16} />}
               actions={<Badge tone="amber">{pendientes.length} pendientes</Badge>}
             />
-            <DataTable
-              columns={pendingColumns}
+            <WorkflowApplicationsTable
               rows={pendientes}
-              rowKey={(row) => row.id}
               emptyTitle="Sin solicitudes pendientes de Comité"
-              emptyDescription="Las solicitudes en estado RECIBIDA_COMITE aparecerán aquí para su dictamen."
+              emptyDescription="Las solicitudes en estado EN_REVISION_COMITE aparecerán aquí para su dictamen."
+              actionLabel={() => 'Dictaminar'}
+              actionIcon={() => <ShieldCheck size={13} />}
+              actionVariant={() => 'primary'}
+              onAction={(row) => setDetail({ id: row.id })}
+              showViability
+            />
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Pendientes de firma · descarga de PDF y subida del documento firmado"
+              description="Solicitudes aprobadas por el Comité en estado PENDIENTE_FIRMA. Descarga el PDF oficial A4 con las 6 secciones y los espacios de firma de Comité de Crédito, Garante y Responsable (Socio); súbelo firmado para enviarlo a Gerencia (EN_REVISION_GERENCIA)."
+              icon={<Paperclip size={16} />}
+              actions={<Badge tone="blue">{pendientesFirma.length} por firmar</Badge>}
+            />
+            <WorkflowApplicationsTable
+              rows={pendientesFirma}
+              emptyTitle="Sin solicitudes pendientes de firma"
+              emptyDescription="Cuando el Comité apruebe una solicitud, pasará aquí para descargar el PDF con firmas y subir el documento firmado."
+              actionLabel={() => 'Firmas y PDF'}
+              actionIcon={() => <Download size={13} />}
+              actionVariant={() => 'primary'}
+              onAction={(row) => setDetail({ id: row.id })}
             />
           </Card>
 
           <Card>
             <CardHeader
               title="Historial dictaminado por el Comité"
-              description="Solicitudes que ya recibieron dictamen (aprobadas con crédito formal generado o rechazadas)."
+              description="Solicitudes que ya recibieron dictamen del Comité y continúan el flujo hacia Gerencia, desembolso o rechazo."
               icon={<ScrollText size={16} />}
               actions={<Badge tone="gray">{historial.length} registros</Badge>}
             />
-            <DataTable
-              columns={historyColumns}
+            <WorkflowApplicationsTable
               rows={historial}
-              rowKey={(row) => row.id}
               emptyTitle="Sin historial del Comité"
               emptyDescription="Los dictámenes del Comité quedarán registrados aquí con usuario, rol, fecha y observación."
+              actionLabel={() => 'Ver'}
+              onAction={(row) => setDetail({ id: row.id })}
+              showDecision
             />
           </Card>
         </>
       )}
 
-      {detailId ? (
+      {detail ? (
         <ApplicationDetailModal
-          applicationId={detailId}
+          applicationId={detail.id}
           mode="comite"
-          onClose={() => setDetailId(null)}
+          onClose={() => setDetail(null)}
         />
       ) : null}
     </div>
@@ -804,140 +867,21 @@ function NominaTab() {
 
 function ManagementTab() {
   const query = useManagementApplications()
-  const [detailId, setDetailId] = useState<string | null>(null)
-  const [waNotice, setWaNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null)
+  const [detail, setDetail] = useState<{ id: string; initialPanel?: ActionPanel } | null>(null)
 
   const enRevision = query.data?.enRevision ?? []
-  const aprobadas = query.data?.aprobadas ?? []
+  const porDesembolsar = query.data?.porDesembolsar ?? query.data?.aprobadas ?? []
   const desembolsadas = query.data?.desembolsadas ?? []
-
-  function sendRowWhatsApp(row: CreditAdminApplication) {
-    const message = buildCreditApprovedWhatsAppMessage({
-      memberName: row.member.name,
-      productName: row.product.name,
-      amount: row.recommendedAmount ?? row.amountRequested,
-      termMonths: row.termMonths,
-      modality: row.modalidadPago,
-    })
-    const result = sendWhatsAppMessage({
-      phone: row.memberPhone,
-      message,
-      memberName: row.member.name,
-      onIssue: (issue) => setWaNotice({ tone: 'warning', text: issue.message }),
-    })
-    if (result.status === 'opened') {
-      setWaNotice({ tone: 'success', text: `Se abrió WhatsApp con el mensaje para ${row.member.name}.` })
-    }
-  }
-
-  function buildColumns(onOpen: (row: CreditAdminApplication) => void): Array<Column<CreditAdminApplication>> {
-    return [
-      {
-        key: 'code',
-        header: 'Solicitud',
-        cell: (row) => (
-          <div>
-            <p className="font-mono text-[11px] font-semibold">{row.applicationCode}</p>
-            <p className="text-[11px] text-[var(--muted-foreground)]">{row.product.name}</p>
-          </div>
-        ),
-      },
-      {
-        key: 'member',
-        header: 'Socio',
-        cell: (row) => (
-          <div>
-            <p className="font-medium">{row.member.name}</p>
-            <p className="text-[11px] text-[var(--muted-foreground)]">
-              {row.member.memberCode}
-              {row.memberPhone ? ` · ${row.memberPhone}` : ' · Sin teléfono'}
-            </p>
-          </div>
-        ),
-      },
-      {
-        key: 'amount',
-        header: 'Monto aprobado',
-        cell: (row) => (
-          <div className="text-right">
-            <p className="font-semibold tabular-nums">
-              {money(row.recommendedAmount ?? row.amountRequested)}
-            </p>
-            {row.recommendedAmount && row.recommendedAmount !== row.amountRequested ? (
-              <p className="text-[11px] text-[var(--muted-foreground)]">
-                Solicitado: {money(row.amountRequested)}
-              </p>
-            ) : null}
-          </div>
-        ),
-        className: 'text-right',
-        headerClassName: 'text-right',
-      },
-      {
-        key: 'term',
-        header: 'Plazo / Modalidad',
-        cell: (row) => (
-          <div>
-            <span>{row.termMonths} meses</span>
-            <p className="text-[11px] text-[var(--muted-foreground)]">
-              {modalityLabel(row.modalidadPago)}
-            </p>
-          </div>
-        ),
-      },
-      {
-        key: 'status',
-        header: 'Estado',
-        cell: (row) => <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>,
-      },
-      {
-        key: 'action',
-        header: '',
-        cell: (row) => {
-          const canWa = ['aprobada_gerencia', 'desembolsado'].includes(row.status)
-          return (
-            <div className="flex flex-wrap justify-end gap-1.5">
-              {canWa ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<MessageCircle size={13} />}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    sendRowWhatsApp(row)
-                  }}
-                >
-                  WhatsApp
-                </Button>
-              ) : null}
-              <Button size="sm" variant="secondary" onClick={() => onOpen(row)}>
-                {row.status === 'en_revision_gerencia'
-                  ? 'Revisar'
-                  : row.status === 'aprobada_gerencia'
-                    ? 'Desembolsar'
-                    : 'Ver'}
-              </Button>
-            </div>
-          )
-        },
-        className: 'text-right',
-        headerClassName: 'text-right',
-      },
-    ]
-  }
 
   return (
     <div className="space-y-4">
       <Alert tone="info">
-        Esta pestaña es exclusiva de <strong>Gerencia y Contabilidad/Desembolso</strong>. Solo muestra
-        solicitudes remitidas por el Comité (<strong>EN_REVISION_GERENCIA</strong>), aprobadas por Gerencia
-        (<strong>APROBADA_GERENCIA</strong>) y desembolsadas (<strong>DESEMBOLSADO</strong>). No permite saltar
-        la etapa del Comité.
+        Esta pestaña es exclusiva de <strong>Gerencia y Desembolso</strong>. Muestra solicitudes
+        remitidas por el Comité con documento firmado (<strong>EN_REVISION_GERENCIA</strong>), aprobadas
+        por Gerencia pendientes de entregar el capital (<strong>POR_DESEMBOLSAR</strong>) y créditos ya
+        desembolsados (<strong>DESEMBOLSADO / ACTIVO</strong>). No permite saltar la etapa del Comité ni
+        entregar dinero automáticamente al aprobar.
       </Alert>
-
-      {waNotice ? (
-        <Alert tone={waNotice.tone === 'success' ? 'success' : 'warning'}>{waNotice.text}</Alert>
-      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard
@@ -945,21 +889,21 @@ function ManagementTab() {
           value={number(enRevision.length)}
           tone="blue"
           icon={<Clock size={15} />}
-          hint="Aprobadas por Comité, pendientes de Gerencia"
+          hint="Con documento firmado, pendientes de dictamen"
         />
         <StatCard
-          label="Aprobadas por Gerencia"
-          value={number(aprobadas.length)}
-          tone="green"
+          label="Por desembolsar"
+          value={number(porDesembolsar.length)}
+          tone="amber"
           icon={<BadgeCheck size={15} />}
-          hint="Listas para registrar contabilidad y desembolsar"
+          hint="Aprobadas por Gerencia; falta entregar el capital"
         />
         <StatCard
           label="Desembolsadas"
           value={number(desembolsadas.length)}
-          tone="violet"
+          tone="green"
           icon={<HandCoins size={15} />}
-          hint="Créditos con cronograma y comprobante"
+          hint="Créditos ACTIVOS con cronograma en Nómina"
         />
       </div>
 
@@ -974,58 +918,63 @@ function ManagementTab() {
           <Card>
             <CardHeader
               title="En revisión de Gerencia"
-              description="Solicitudes aprobadas por el Comité. Gerencia puede aprobar con criterio propio o rechazar con motivo obligatorio."
+              description="Solicitudes aprobadas por el Comité y con el documento firmado adjunto (bloques de Comité, Garante y Responsable). Gerencia revisa la vista previa/descarga del PDF firmado antes de aprobar o rechazar."
               icon={<ShieldCheck size={16} />}
               actions={<Badge tone="blue">{enRevision.length}</Badge>}
             />
-            <DataTable
-              columns={buildColumns((row) => setDetailId(row.id))}
+            <WorkflowApplicationsTable
               rows={enRevision}
-              rowKey={(row) => row.id}
               emptyTitle="Sin solicitudes en revisión de Gerencia"
-              emptyDescription="Las solicitudes aprobadas por el Comité aparecerán aquí para la decisión de Gerencia."
+              emptyDescription="Las solicitudes con documento firmado subido aparecerán aquí para el dictamen de Gerencia."
+              actionLabel={() => 'Revisar'}
+              actionIcon={() => <ShieldCheck size={13} />}
+              actionVariant={() => 'primary'}
+              onAction={(row) => setDetail({ id: row.id })}
             />
           </Card>
 
           <Card>
             <CardHeader
-              title="Aprobadas por Gerencia · pendientes de desembolso"
-              description="Ya cuentan con aprobación de Gerencia. Contabilidad/Tesorería registra el desembolso, el cronograma y el comprobante."
+              title="Por desembolsar"
+              description="Aprobadas por Gerencia en estado POR_DESEMBOLSAR. El dinero aún no se ha entregado: registra el desembolso cuando se realice la entrega real del capital para congelar la tasa, generar el cronograma y activar el crédito en Nómina."
               icon={<Wallet size={16} />}
-              actions={<Badge tone="green">{aprobadas.length}</Badge>}
+              actions={<Badge tone="amber">{porDesembolsar.length}</Badge>}
             />
-            <DataTable
-              columns={buildColumns((row) => setDetailId(row.id))}
-              rows={aprobadas}
-              rowKey={(row) => row.id}
-              emptyTitle="Sin créditos aprobados pendientes de desembolso"
-              emptyDescription="Cuando Gerencia apruebe una solicitud aparecerá aquí para registrar contabilidad y desembolsar."
+            <WorkflowApplicationsTable
+              rows={porDesembolsar}
+              emptyTitle="Sin créditos por desembolsar"
+              emptyDescription="Cuando Gerencia apruebe una solicitud, pasará aquí con el botón Registrar desembolso."
+              actionLabel={() => 'Registrar desembolso'}
+              actionIcon={() => <HandCoins size={13} />}
+              actionVariant={() => 'primary'}
+              onAction={(row) => setDetail({ id: row.id, initialPanel: 'disburse' })}
             />
           </Card>
 
           <Card>
             <CardHeader
               title="Desembolsados"
-              description="Créditos desembolsados con cronograma de cuotas generado según la modalidad de pago."
+              description="Créditos con entrega real registrada: fecha de desembolso, tasa congelada, cronograma de cuotas y presencia en la Nómina de cobros."
               icon={<Receipt size={16} />}
-              actions={<Badge tone="gray">{desembolsadas.length}</Badge>}
+              actions={<Badge tone="green">{desembolsadas.length}</Badge>}
             />
-            <DataTable
-              columns={buildColumns((row) => setDetailId(row.id))}
+            <WorkflowApplicationsTable
               rows={desembolsadas}
-              rowKey={(row) => row.id}
               emptyTitle="Sin créditos desembolsados"
               emptyDescription="Los desembolsos registrados quedarán aquí con su resumen y cronograma."
+              actionLabel={() => 'Ver'}
+              onAction={(row) => setDetail({ id: row.id })}
             />
           </Card>
         </>
       )}
 
-      {detailId ? (
+      {detail ? (
         <ApplicationDetailModal
-          applicationId={detailId}
+          applicationId={detail.id}
           mode="gerencia"
-          onClose={() => setDetailId(null)}
+          initialPanel={detail.initialPanel}
+          onClose={() => setDetail(null)}
         />
       ) : null}
     </div>
@@ -1041,13 +990,16 @@ type ActionPanel = 'committee-approve' | 'committee-reject' | 'management-approv
 function ApplicationDetailModal({
   applicationId,
   mode,
+  initialPanel = null,
   onClose,
 }: {
   applicationId: string
   mode: DetailMode
+  initialPanel?: ActionPanel
   onClose: () => void
 }) {
   const detail = useCreditApplication(applicationId)
+  const configuration = useConfiguration()
   const canCommittee = useAuthStore((state) => state.can('loans.committee_approve'))
   const canManagementReview = useAuthStore((state) => state.can('loans.presidency_approve'))
   const canDisburse = useAuthStore((state) => state.can('loans.disburse'))
@@ -1056,10 +1008,12 @@ function ApplicationDetailModal({
   const managementReview = useManagementReview()
   const disbursement = useCreditApplicationAction(applicationId)
 
-  const [panel, setPanel] = useState<ActionPanel>(null)
+  const [panel, setPanel] = useState<ActionPanel>(initialPanel)
   const [feedback, setFeedback] = useState('')
   const [waNotice, setWaNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null)
   const [loanModalOpen, setLoanModalOpen] = useState(false)
+  const [generatingPdf, setGeneratingPdf] = useState(false)
+  const [pdfError, setPdfError] = useState('')
 
   const application = detail.data ?? null
   const loanId = application?.loan?.id ?? null
@@ -1082,21 +1036,50 @@ function ApplicationDetailModal({
   if (!application) return null
 
   const isPendingCommittee =
-    mode === 'comite' && application.status === 'recibida_comite' && canCommittee
+    mode === 'comite' &&
+    (application.status === 'en_revision_comite' || application.status === 'recibida_comite') &&
+    canCommittee
+  const isPendingSignature = mode === 'comite' && application.status === 'pendiente_firma'
   const isPendingManagement =
     mode === 'gerencia' &&
     application.status === 'en_revision_gerencia' &&
     canManagementReview
   const canDisburseNow =
-    mode === 'gerencia' && application.status === 'aprobada_gerencia' && canDisburse
+    mode === 'gerencia' &&
+    ['por_desembolsar', 'aprobada_gerencia'].includes(application.status) &&
+    canDisburse
   const showWhatsApp =
-    mode === 'gerencia' && ['aprobada_gerencia', 'desembolsado'].includes(application.status)
+    mode === 'gerencia' &&
+    ['por_desembolsar', 'aprobada_gerencia', 'desembolsado'].includes(application.status)
   const showLoan = mode === 'gerencia' && Boolean(application.loan)
+  const showSignedDocumentPanel =
+    Boolean(application.signedDocument) ||
+    ['pendiente_firma', 'en_revision_gerencia', 'por_desembolsar', 'aprobada_gerencia', 'desembolsado'].includes(
+      application.status,
+    )
+  const allowSignedUpload =
+    (mode === 'comite' && application.status === 'pendiente_firma' && canCommittee) ||
+    (mode === 'gerencia' &&
+      application.status === 'en_revision_gerencia' &&
+      !application.signedDocument &&
+      canManagementReview)
 
   const mutationError =
     committeeReview.error ?? managementReview.error ?? disbursement.error ?? null
   const mutationPending =
     committeeReview.isPending || managementReview.isPending || disbursement.isPending
+
+  async function handleDownloadPdf() {
+    setPdfError('')
+    setGeneratingPdf(true)
+    try {
+      await downloadApplicationPdf(application!, configuration.data?.comiteIntegrantes ?? [])
+    } catch (error) {
+      setPdfError(getErrorMessage(error))
+    } finally {
+      setGeneratingPdf(false)
+    }
+  }
 
   function sendWhatsApp() {
     if (!application) return
@@ -1137,8 +1120,8 @@ function ApplicationDetailModal({
           setPanel(null)
           setFeedback(
             decision === 'approve'
-              ? 'Solicitud aprobada en Mesa de Crédito: crédito formal creado con tasa congelada (visible en Nómina y Cronograma) y remitida a Gerencia (EN_REVISION_GERENCIA).'
-              : 'Solicitud rechazada en Comité con el motivo registrado (RECHAZADA_COMITE).',
+              ? 'Solicitud aprobada por el Comité: pasa a PENDIENTE_FIRMA. Descarga el PDF oficial A4 con los bloques de firma de Comité de Crédito, Garante y Responsable (Socio) y sube el documento firmado para enviarla a Gerencia (EN_REVISION_GERENCIA).'
+              : 'Solicitud rechazada en Comité con el motivo registrado (RECHAZADO).',
           )
         },
       },
@@ -1160,8 +1143,8 @@ function ApplicationDetailModal({
           setPanel(null)
           setFeedback(
             decision === 'approve'
-              ? 'Solicitud aprobada por Gerencia (APROBADA_GERENCIA). Ya puede desembolsarse y notificarse por WhatsApp.'
-              : 'Solicitud rechazada por Gerencia con el motivo registrado (RECHAZADA_GERENCIA).',
+              ? 'Solicitud aprobada por Gerencia: pasa a POR_DESEMBOLSAR. El dinero NO se entrega automáticamente; registra el desembolso cuando se realice la entrega real del capital.'
+              : 'Solicitud rechazada por Gerencia con el motivo registrado (RECHAZADO).',
           )
         },
       },
@@ -1178,7 +1161,9 @@ function ApplicationDetailModal({
       {
         onSuccess: () => {
           setPanel(null)
-          setFeedback('Desembolso registrado (DESEMBOLSADO): cronograma generado y comprobante contable emitido.')
+          setFeedback(
+            'Desembolso registrado: fecha de entrega guardada, tasa_interes_aplicada congelada y crédito ACTIVO / DESEMBOLSADO con cronograma visible en Nómina y Comprobante contable.',
+          )
         },
       },
     )
@@ -1201,6 +1186,22 @@ function ApplicationDetailModal({
           {waNotice ? (
             <Alert tone={waNotice.tone === 'success' ? 'success' : 'warning'}>{waNotice.text}</Alert>
           ) : null}
+          {pdfError ? <Alert tone="error">{pdfError}</Alert> : null}
+
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3">
+            <Button
+              variant="secondary"
+              icon={<Download size={14} />}
+              loading={generatingPdf}
+              onClick={() => void handleDownloadPdf()}
+            >
+              Descargar PDF oficial A4 (con firmas)
+            </Button>
+            <span className="text-[11px] leading-relaxed text-slate-600">
+              6 secciones en 2 páginas · bloques de firma de <strong>Comité de Crédito</strong>,{' '}
+              <strong>Garante</strong> y <strong>Responsable (Socio)</strong>.
+            </span>
+          </div>
 
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
@@ -1376,6 +1377,22 @@ function ApplicationDetailModal({
             </div>
           </div>
 
+          {showSignedDocumentPanel ? (
+            <SignedDocumentPanel
+              applicationId={application.id}
+              status={application.status}
+              signedDocument={application.signedDocument}
+              allowUpload={allowSignedUpload}
+              onUploaded={() => {
+                setFeedback(
+                  application.status === 'pendiente_firma'
+                    ? 'Documento firmado subido: la solicitud pasó a EN_REVISION_GERENCIA para el dictamen de Gerencia.'
+                    : 'Documento firmado actualizado.',
+                )
+              }}
+            />
+          ) : null}
+
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-xl border border-[var(--border)] bg-white p-3">
               <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
@@ -1473,43 +1490,66 @@ function ApplicationDetailModal({
             </div>
           ) : null}
 
-          {(isPendingCommittee || isPendingManagement) && !panel ? (
+          {isPendingSignature && !panel ? (
+            <Alert tone="info" title="Solicitud aprobada por Comité · Pendiente de firma">
+              Descarga el PDF oficial A4 con los bloques de firma de Comité de Crédito, Garante y
+              Responsable (Socio), recoge las firmas y sube el documento firmado (PDF o imagen) en la
+              sección <strong>Documento firmado</strong>. Solo al subirlo se enviará a Gerencia
+              (EN_REVISION_GERENCIA).
+            </Alert>
+          ) : null}
+
+          {isPendingCommittee && !panel ? (
             <div className="flex flex-wrap gap-2">
-              {isPendingCommittee ? (
-                <>
-                  <Button icon={<ShieldCheck size={14} />} onClick={() => setPanel('committee-approve')}>
-                    Aprobar y remitir a Gerencia
-                  </Button>
-                  <Button
-                    variant="danger"
-                    icon={<XCircle size={14} />}
-                    onClick={() => setPanel('committee-reject')}
-                  >
-                    Rechazar en Comité
-                  </Button>
-                </>
+              <Button icon={<ShieldCheck size={14} />} onClick={() => setPanel('committee-approve')}>
+                Aprobar y pasar a firmas
+              </Button>
+              <Button
+                variant="danger"
+                icon={<XCircle size={14} />}
+                onClick={() => setPanel('committee-reject')}
+              >
+                Rechazar en Comité
+              </Button>
+            </div>
+          ) : null}
+
+          {isPendingManagement && !panel ? (
+            <div className="space-y-3">
+              {!application.signedDocument ? (
+                <Alert tone="warning" title="Falta el documento firmado">
+                  No se puede aprobar en Gerencia hasta que se suba el documento firmado por el
+                  Comité de Crédito, el Garante y el Responsable (Socio).
+                </Alert>
               ) : null}
-              {isPendingManagement ? (
-                <>
-                  <Button icon={<BadgeCheck size={14} />} onClick={() => setPanel('management-approve')}>
-                    Aprobar en Gerencia
-                  </Button>
-                  <Button
-                    variant="danger"
-                    icon={<XCircle size={14} />}
-                    onClick={() => setPanel('management-reject')}
-                  >
-                    Rechazar en Gerencia
-                  </Button>
-                </>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  icon={<BadgeCheck size={14} />}
+                  disabled={!application.signedDocument}
+                  title={
+                    !application.signedDocument
+                      ? 'Sube primero el documento firmado'
+                      : 'Aprobar y pasar a POR_DESEMBOLSAR'
+                  }
+                  onClick={() => setPanel('management-approve')}
+                >
+                  Aprobar en Gerencia
+                </Button>
+                <Button
+                  variant="danger"
+                  icon={<XCircle size={14} />}
+                  onClick={() => setPanel('management-reject')}
+                >
+                  Rechazar en Gerencia
+                </Button>
+              </div>
             </div>
           ) : null}
 
           {canDisburseNow && !panel ? (
             <div className="flex flex-wrap gap-2">
               <Button icon={<HandCoins size={14} />} onClick={() => setPanel('disburse')}>
-                Registrar contabilidad y desembolsar
+                Registrar desembolso
               </Button>
             </div>
           ) : null}
@@ -1528,12 +1568,12 @@ function ApplicationDetailModal({
           {panel === 'committee-approve' ? (
             <ReviewActionForm
               title="Aprobación en Comité (Nivel 1)"
-              description="La solicitud pasará a EN_REVISION_GERENCIA. Se guardará el usuario, su rol, la fecha y la observación."
-              confirmLabel="Aprobar y remitir a Gerencia"
+              description="La solicitud pasará de EN_REVISION_COMITE a PENDIENTE_FIRMA. Se guardará el usuario, su rol, la fecha y la observación. Después se descarga el PDF con firmas y se sube el documento firmado para enviarlo a Gerencia."
+              confirmLabel="Aprobar y pasar a firmas"
               decision="approve"
               suggestedAmount={application.amountRequested}
               loading={mutationPending}
-              defaultObservation="Aprobado en Comité y remitido a Gerencia."
+              defaultObservation="Aprobado en Comité; pendiente de firma para enviar a Gerencia."
               onCancel={() => setPanel(null)}
               onSubmit={(observation, amountApproved) =>
                 submitCommittee('approve', observation, amountApproved)
@@ -1544,7 +1584,7 @@ function ApplicationDetailModal({
           {panel === 'committee-reject' ? (
             <ReviewActionForm
               title="Rechazo en Comité (Nivel 1)"
-              description="La solicitud pasará a RECHAZADA_COMITE. El motivo es obligatorio y queda en la auditoría."
+              description="La solicitud pasará a RECHAZADO. El motivo es obligatorio y queda en la auditoría."
               confirmLabel="Rechazar en Comité"
               decision="reject"
               tone="danger"
@@ -1557,12 +1597,12 @@ function ApplicationDetailModal({
           {panel === 'management-approve' ? (
             <ReviewActionForm
               title="Aprobación de Gerencia"
-              description="La solicitud pasará a APROBADA_GERENCIA. Gerencia aprueba con criterio propio y queda registrado usuario, rol, fecha y observación."
-              confirmLabel="Aprobar en Gerencia"
+              description="La solicitud pasará a POR_DESEMBOLSAR. Gerencia aprueba con criterio propio y queda registrado usuario, rol, fecha y observación. El capital NO se entrega automáticamente: luego se registra el desembolso real."
+              confirmLabel="Aprobar en Gerencia (POR_DESEMBOLSAR)"
               decision="approve"
               suggestedAmount={application.recommendedAmount ?? application.amountRequested}
               loading={mutationPending}
-              defaultObservation="Aprobado por Gerencia."
+              defaultObservation="Aprobado por Gerencia. Pasa a POR_DESEMBOLSAR."
               onCancel={() => setPanel(null)}
               onSubmit={(observation, amountApproved) =>
                 submitManagement('approve', observation, amountApproved)
@@ -1573,7 +1613,7 @@ function ApplicationDetailModal({
           {panel === 'management-reject' ? (
             <ReviewActionForm
               title="Rechazo de Gerencia"
-              description="La solicitud pasará a RECHAZADA_GERENCIA. El motivo es obligatorio y queda en la auditoría."
+              description="La solicitud pasará a RECHAZADO. El motivo es obligatorio y queda en la auditoría."
               confirmLabel="Rechazar en Gerencia"
               decision="reject"
               tone="danger"
@@ -1803,14 +1843,17 @@ function DisburseActionForm({
 
   return (
     <div className="rounded-lg border border-[var(--border)] bg-white p-3">
-      <p className="text-xs font-semibold">Registrar contabilidad y desembolso</p>
+      <p className="text-xs font-semibold">Registrar desembolso (entrega real del capital)</p>
       <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-        Se registrará el egreso contable (débito cartera / crédito caja), el comprobante de desembolso y el
-        cronograma de cuotas por <strong>{money(amountApproved)}</strong> según la modalidad{' '}
-        <strong>{modalityLabel(modality)}</strong>
+        Al confirmar la entrega real se registrará la fecha de desembolso, se congelará la{' '}
+        <strong>tasa_interes_aplicada</strong> vigente, el egreso contable (débito cartera / crédito
+        caja), el comprobante y el cronograma por <strong>{money(amountApproved)}</strong> según la
+        modalidad <strong>{modalityLabel(modality)}</strong>
         {modality === 'SOLO_INTERES'
           ? ' (cuotas mensuales solo de interés y capital en la última cuota).'
-          : ' (cada cuota incluye abono a capital + interés).'}
+          : ' (cada cuota incluye abono a capital + interés).'}{' '}
+        El crédito pasará a <strong>ACTIVO / DESEMBOLSADO</strong> y aparecerá en la Nómina y su
+        Cronograma de Pagos.
       </p>
       <FormGrid cols={3}>
         <Field label="Fecha de desembolso" required>
@@ -1843,7 +1886,7 @@ function DisburseActionForm({
           Cancelar
         </Button>
         <Button size="sm" icon={<HandCoins size={14} />} loading={loading} onClick={submit}>
-          Registrar y desembolsar
+          Registrar desembolso
         </Button>
       </div>
     </div>

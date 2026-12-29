@@ -32,11 +32,15 @@ const statusLabels: Record<string, string> = {
   aprobado_comite: 'Aprobado por Comité',
   aprobado_presidencia: 'Aprobado por Presidencia',
   desembolsado: 'Desembolsado',
-  recibida_comite: 'Recibida · Comité',
+  recibida_comite: 'En revisión de Comité',
+  en_revision_comite: 'En revisión de Comité',
+  pendiente_firma: 'Pendiente de firma',
   en_revision_gerencia: 'En revisión de Gerencia',
-  aprobada_gerencia: 'Aprobada por Gerencia',
-  rechazada_comite: 'Rechazada por Comité',
-  rechazada_gerencia: 'Rechazada por Gerencia',
+  por_desembolsar: 'Por desembolsar',
+  aprobada_gerencia: 'Por desembolsar',
+  rechazado: 'Rechazado',
+  rechazada_comite: 'Rechazado',
+  rechazada_gerencia: 'Rechazado',
   CAPITAL_MAS_INTERES: 'Capital + interés sobre saldo',
   SOLO_INTERES: 'Interés mensual (capital al final)',
   present_substitute: 'Asistió con sustituto',
@@ -148,14 +152,17 @@ export function statusTone(value: string | null | undefined): Tone {
     case 'aprobado_presidencia':
     case 'desembolsado':
     case 'aprobada':
-    case 'aprobada_gerencia':
       return 'green'
     case 'aprobado_comite':
     case 'present_substitute':
     case 'en_revision_gerencia':
+    case 'por_desembolsar':
+    case 'aprobada_gerencia':
       return 'blue'
     case 'pendiente_comite':
     case 'recibida_comite':
+    case 'en_revision_comite':
+    case 'pendiente_firma':
       return 'amber'
     case 'inactivo_liquidado':
     case 'withdrawn':
@@ -178,6 +185,7 @@ export function statusTone(value: string | null | undefined): Tone {
     case 'overdue':
     case 'rejected':
     case 'rechazada':
+    case 'rechazado':
     case 'rechazada_comite':
     case 'rechazada_gerencia':
     case 'unjustified_absent':

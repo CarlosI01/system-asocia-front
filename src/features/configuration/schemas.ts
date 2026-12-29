@@ -68,6 +68,15 @@ export const institutionalConfigurationSchema = configurationSchema.extend({
     .trim()
     .min(10, 'El texto de términos y condiciones debe tener al menos 10 caracteres.')
     .max(2000, 'Máximo 2000 caracteres.'),
+  comiteIntegrantes: z
+    .array(
+      z.object({
+        nombre: z.string().trim().max(160, 'Máximo 160 caracteres.'),
+        cedula: z.string().trim().max(40, 'Máximo 40 caracteres.'),
+        cargo: z.string().trim().max(120, 'Máximo 120 caracteres.'),
+      }),
+    )
+    .max(4, 'El PDF oficial admite hasta 4 integrantes del Comité.'),
 })
 
 export type InstitutionalConfigurationForm = z.infer<typeof institutionalConfigurationSchema>
