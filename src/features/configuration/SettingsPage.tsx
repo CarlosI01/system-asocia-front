@@ -3,7 +3,7 @@ import { Alert, Button, Card, CardHeader, Field, FormGrid, Input, PageHeader, Se
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { useConfiguration, useUpdateConfiguration } from '@/features/configuration/hooks'
 import { institutionalConfigurationSchema, MONTH_OPTIONS } from '@/features/configuration/schemas'
-import type { SystemConfiguration } from '@/features/configuration/api'
+import type { CreditAuthorities, SystemConfiguration } from '@/features/configuration/api'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { getErrorMessage, useZodForm } from '@/lib/forms'
 import { money, number } from '@/lib/format'
@@ -50,8 +50,27 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
     textoAutorizacionCaja: configuration.textoAutorizacionCaja,
     textoTerminosCondiciones: configuration.textoTerminosCondiciones,
     comiteIntegrantes: configuration.comiteIntegrantes ?? [],
+    creditoGastosAdministrativos: configuration.creditoGastosAdministrativos ?? '0.00',
+    creditoDesgravamen: configuration.creditoDesgravamen ?? '0.00',
+    creditoAutoridades: configuration.creditoAutoridades ?? {
+      presidentaNombre: '',
+      presidentaCedula: '',
+      secretariaNombre: '',
+      secretariaCedula: '',
+      vocalNombre: '',
+      vocalCedula: '',
+      gerenteNombre: '',
+      gerenteCedula: '',
+    },
     reason: '',
   })
+
+  function updateCreditAuthority(field: keyof CreditAuthorities, value: string) {
+    form.setValue('creditoAutoridades', {
+      ...form.values.creditoAutoridades,
+      [field]: value,
+    })
+  }
 
   function updateCommitteeMember(
     index: number,
@@ -94,6 +113,14 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
             cargo: member.cargo.trim(),
           }))
           .filter((member) => member.nombre || member.cedula || member.cargo),
+        creditoGastosAdministrativos: parsed.creditoGastosAdministrativos,
+        creditoDesgravamen: parsed.creditoDesgravamen,
+        creditoAutoridades: Object.fromEntries(
+          Object.entries(parsed.creditoAutoridades).map(([key, value]) => [
+            key,
+            String(value).trim(),
+          ]),
+        ),
         reason: parsed.reason || undefined,
       },
       {
@@ -309,7 +336,112 @@ function ConfigurationParameters({ configuration }: { configuration: SystemConfi
 
           <div className="border-t border-[var(--border)] pt-4">
             <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
-              Integrantes del Comité de Crédito
+              Autoridades del Crédito y rubros del Comité
+            </p>
+            <p className="mb-3 text-[11px] leading-relaxed text-slate-600">
+              Presidenta, Secretaria y Vocal se imprimen como liquidadores en la Resolución del
+              Comité y como firmas del Acta de Aprobación; Gerente firma la Resolución. Los valores
+              de gastos administrativos y desgravamen se precargan en el modal de aprobación del
+              Comité y pueden ajustarse para una solicitud puntual.
+            </p>
+            <FormGrid>
+              <Field
+                label="Gastos administrativos por crédito (USD)"
+                required
+                error={form.errors.creditoGastosAdministrativos}
+                hint="Valor por defecto que se descuenta del monto aprobado al liquidar el crédito."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.creditoGastosAdministrativos}
+                  onChange={(event) =>
+                    form.setValue('creditoGastosAdministrativos', event.target.value)
+                  }
+                />
+              </Field>
+              <Field
+                label="Desgravamen por crédito (USD)"
+                required
+                error={form.errors.creditoDesgravamen}
+                hint="Valor por defecto que se descuenta del monto aprobado al liquidar el crédito."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={form.values.creditoDesgravamen}
+                  onChange={(event) => form.setValue('creditoDesgravamen', event.target.value)}
+                />
+              </Field>
+            </FormGrid>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    key: 'presidenta',
+                    title: 'Presidenta del Comité de Crédito',
+                    nombre: 'presidentaNombre',
+                    cedula: 'presidentaCedula',
+                  },
+                  {
+                    key: 'secretaria',
+                    title: 'Secretaria del Comité de Crédito',
+                    nombre: 'secretariaNombre',
+                    cedula: 'secretariaCedula',
+                  },
+                  {
+                    key: 'vocal',
+                    title: 'Vocal del Comité de Crédito',
+                    nombre: 'vocalNombre',
+                    cedula: 'vocalCedula',
+                  },
+                  {
+                    key: 'gerente',
+                    title: 'Gerente de la Caja de Ahorro',
+                    nombre: 'gerenteNombre',
+                    cedula: 'gerenteCedula',
+                  },
+                ] as const
+              ).map((authority) => (
+                <div
+                  key={authority.key}
+                  className="space-y-3 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3.5"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                    {authority.title}
+                  </p>
+                  <FormGrid>
+                    <Field label="Nombres y apellidos" className="sm:col-span-2">
+                      <Input
+                        value={form.values.creditoAutoridades[authority.nombre]}
+                        onChange={(event) =>
+                          updateCreditAuthority(authority.nombre, event.target.value)
+                        }
+                        maxLength={160}
+                      />
+                    </Field>
+                    <Field label="Cédula" className="sm:col-span-2">
+                      <Input
+                        value={form.values.creditoAutoridades[authority.cedula]}
+                        onChange={(event) =>
+                          updateCreditAuthority(authority.cedula, event.target.value)
+                        }
+                        maxLength={40}
+                      />
+                    </Field>
+                  </FormGrid>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-4">
+            <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Integrantes del Comité de Crédito · Solicitud de Crédito
             </p>
             <p className="mb-3 text-[11px] leading-relaxed text-slate-600">
               Nombres, cédulas y cargos que se imprimen en el bloque de firmas del PDF oficial A4

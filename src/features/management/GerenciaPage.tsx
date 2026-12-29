@@ -372,7 +372,7 @@ function GerenciaApprovalsTable({
                         {creditApprovalStatusLabel(row.status)}
                       </Badge>
                       {row.signedDocument ? (
-                        <Badge tone="green">Documento firmado</Badge>
+                        <Badge tone="green">Documentos firmados</Badge>
                       ) : null}
                     </div>
                   </TableCell>
@@ -485,6 +485,8 @@ function CreditApprovalDetailModal({
     application.recommendedAmount ?? committeeDecision?.amountApproved ?? application.amountRequested
   const isPending = application.status === 'en_revision_gerencia'
   const canDecide = isPending && canApprove
+  const signedDocumentsComplete =
+    application.signedDocumentsComplete ?? Boolean(application.signedDocument)
   const disbursementLabel = application.loan
     ? application.loan.disbursedOn
       ? `Desembolsado el ${dateOnly(application.loan.disbursedOn)}`
@@ -597,7 +599,9 @@ function CreditApprovalDetailModal({
           applicationId={application.id}
           status={application.status}
           signedDocument={application.signedDocument}
-          allowUpload={isPending && !application.signedDocument && canDecide}
+          signedDocuments={application.signedDocuments}
+          signedDocumentsComplete={signedDocumentsComplete}
+          allowUpload={isPending && !signedDocumentsComplete && canDecide}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -619,19 +623,19 @@ function CreditApprovalDetailModal({
           canDecide ? (
             panel === null ? (
               <div className="space-y-3">
-                {!application.signedDocument ? (
-                  <Alert tone="warning" title="Falta el documento firmado">
-                    No se puede aprobar en Gerencia hasta que se suba el documento firmado por el
-                    Comité de Crédito, el Garante y el Responsable (Socio).
+                {!signedDocumentsComplete ? (
+                  <Alert tone="warning" title="Faltan documentos firmados">
+                    No se puede aprobar en Gerencia hasta que se suban la Resolución, el Pagaré y el
+                    Acta firmados por el Comité de Crédito.
                   </Alert>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
                   <Button
                     icon={<BadgeCheck size={14} />}
-                    disabled={!application.signedDocument}
+                    disabled={!signedDocumentsComplete}
                     title={
-                      !application.signedDocument
-                        ? 'Sube primero el documento firmado'
+                      !signedDocumentsComplete
+                        ? 'Sube primero los 3 documentos firmados'
                         : 'Aprobar y pasar a POR_DESEMBOLSAR'
                     }
                     onClick={() => {

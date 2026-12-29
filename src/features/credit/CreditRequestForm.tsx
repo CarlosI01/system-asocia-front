@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
+  Upload,
   UserRound,
   Users,
   Wallet,
@@ -29,6 +30,8 @@ import {
   Textarea,
 } from '@/components/ui'
 import { useCreditWindowMembers, useSubmitOfficialCreditRequest } from '@/features/credit/hooks'
+import type { CreditDocumentUploadPayload } from '@/features/credit/api'
+import { readCreditDocumentFile } from '@/features/credit/creditDocuments'
 import { useConfiguration } from '@/features/configuration/hooks'
 import {
   creditRequestPdfFileName,
@@ -184,6 +187,8 @@ export default function CreditRequestForm() {
   const memberDetail = useMemberDetail(selectedMemberId || null)
   const prefilledMemberRef = useRef<string | null>(null)
   const prefilledCommitteeRef = useRef(false)
+  const cedulaInputRef = useRef<HTMLInputElement | null>(null)
+  const planillaInputRef = useRef<HTMLInputElement | null>(null)
   const [values, setValues] = useState<CreditRequestValues>(() => createInitialValues())
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
@@ -191,6 +196,9 @@ export default function CreditRequestForm() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [submitSuccess, setSubmitSuccess] = useState('')
+  const [cedulaFile, setCedulaFile] = useState<CreditDocumentUploadPayload | null>(null)
+  const [planillaFile, setPlanillaFile] = useState<CreditDocumentUploadPayload | null>(null)
+  const [documentError, setDocumentError] = useState('')
 
   function applyCommitteeConfiguration(current: CreditRequestValues): CreditRequestValues {
     const members = configurationQuery.data?.comiteIntegrantes ?? []
@@ -302,9 +310,38 @@ export default function CreditRequestForm() {
     setSubmitSuccess('')
   }
 
+  function clearPickedDocuments() {
+    setCedulaFile(null)
+    setPlanillaFile(null)
+    setDocumentError('')
+    if (cedulaInputRef.current) cedulaInputRef.current.value = ''
+    if (planillaInputRef.current) planillaInputRef.current.value = ''
+  }
+
+  async function handlePickDocument(kind: 'cedula' | 'planilla', file: File | undefined) {
+    setDocumentError('')
+    const inputRef = kind === 'cedula' ? cedulaInputRef : planillaInputRef
+    if (!file) {
+      if (kind === 'cedula') setCedulaFile(null)
+      else setPlanillaFile(null)
+      return
+    }
+    try {
+      const payload = await readCreditDocumentFile(file)
+      if (kind === 'cedula') setCedulaFile(payload)
+      else setPlanillaFile(payload)
+    } catch (caught) {
+      if (kind === 'cedula') setCedulaFile(null)
+      else setPlanillaFile(null)
+      if (inputRef.current) inputRef.current.value = ''
+      setDocumentError(caught instanceof Error ? caught.message : 'No se pudo leer el documento.')
+    }
+  }
+
   function resetForm() {
     prefilledMemberRef.current = null
     setSelectedMemberId('')
+    clearPickedDocuments()
     setValues((current) => ({
       ...createInitialValues(),
       usuario_numero: '',
@@ -327,14 +364,10 @@ export default function CreditRequestForm() {
     setSubmitSuccess('')
   }
 
-  async function handleGenerate() {
-    setError('')
-    setSuccess('')
-    setGenerating(true)
-    const solicitudCandidate = getNextSolicitudCandidate()
-    const effectiveValues: CreditRequestValues = {
+  function buildEffectiveValues(solicitudNumero: string): CreditRequestValues {
+    return {
       ...values,
-      solicitud_numero: solicitudCandidate.code,
+      solicitud_numero: solicitudNumero,
       solicitante_conyuge: requiresSpouse(values.solicitante_estado_civil)
         ? values.solicitante_conyuge
         : '',
@@ -352,6 +385,27 @@ export default function CreditRequestForm() {
       tipo_cuenta: values.desembolso === 'transferencia' ? values.tipo_cuenta : '',
       numero_cuenta: values.desembolso === 'transferencia' ? values.numero_cuenta : '',
     }
+  }
+
+  function buildDescripcionPrenda(): string {
+    const parts = [
+      values.prenda_propietario.trim() ? `Propietario: ${values.prenda_propietario.trim()}` : '',
+      values.prenda_artefacto.trim() ? `Artefacto: ${values.prenda_artefacto.trim()}` : '',
+      values.prenda_marca.trim() ? `Marca: ${values.prenda_marca.trim()}` : '',
+      values.prenda_modelo.trim() ? `Modelo: ${values.prenda_modelo.trim()}` : '',
+      values.prenda_modelo_2.trim() ? `Modelo 2: ${values.prenda_modelo_2.trim()}` : '',
+      values.prenda_serie.trim() ? `Serie: ${values.prenda_serie.trim()}` : '',
+      values.prenda_valor.trim() ? `Valor: $${values.prenda_valor.trim()}` : '',
+    ].filter(Boolean)
+    return parts.join('; ')
+  }
+
+  async function handleGenerate() {
+    setError('')
+    setSuccess('')
+    setGenerating(true)
+    const solicitudCandidate = getNextSolicitudCandidate()
+    const effectiveValues = buildEffectiveValues(solicitudCandidate.code)
     try {
       const bytes = await generateCreditRequestPdf(effectiveValues)
       commitSolicitudSequence(solicitudCandidate.year, solicitudCandidate.sequence)
@@ -412,9 +466,32 @@ export default function CreditRequestForm() {
       setSubmitError('Describe el destino del crédito en la sección 2.')
       return
     }
+    if (!cedulaFile) {
+      setSubmitError(
+        'Adjunta la Copia de cédula actualizada para esta solicitud. Cada nueva solicitud exige una carga renovada.',
+      )
+      return
+    }
+    if (!planillaFile) {
+      setSubmitError(
+        'Adjunta la Planilla de luz actualizada para esta solicitud. Cada nueva solicitud exige una carga renovada.',
+      )
+      return
+    }
 
     setSubmitting(true)
     try {
+      const solicitudCandidate = getNextSolicitudCandidate()
+      const effectiveValues = buildEffectiveValues(solicitudCandidate.code)
+      const bytes = await generateCreditRequestPdf(effectiveValues)
+      const pdfBlob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result ?? ''))
+        reader.onerror = () => reject(new Error('No se pudo preparar el PDF de la solicitud.'))
+        reader.readAsDataURL(pdfBlob)
+      })
+
       const response = await submitOfficialRequest.mutateAsync({
         memberId: selectedMemberId,
         tipoCredito: values.tipo_credito || undefined,
@@ -422,10 +499,25 @@ export default function CreditRequestForm() {
         termMonths,
         modalidadPago,
         purpose,
+        descripcionPrenda: buildDescripcionPrenda() || undefined,
+        cedula: cedulaFile,
+        planillaLuz: planillaFile,
+        solicitudCredito: {
+          fileName: creditRequestPdfFileName(effectiveValues),
+          contentType: 'application/pdf',
+          contentBase64,
+        },
       })
+      commitSolicitudSequence(solicitudCandidate.year, solicitudCandidate.sequence)
+      setValues((current) => ({
+        ...current,
+        solicitud_numero: solicitudCandidate.code,
+      }))
+      clearPickedDocuments()
       const saved = response.data
       setSubmitSuccess(
         `Solicitud ${saved.applicationCode} guardada y enviada a la Mesa de Crédito (${statusLabel(saved.status)}). ` +
+          `Se adjuntaron la cédula y la planilla de luz renovadas de esta solicitud. ` +
           `Dictamen: ${saved.viability.viable ? 'Viable' : 'No viable'} · Tasa aplicada: ${saved.tasaInteresVigente}% mensual.`,
       )
     } catch (caught) {
@@ -486,6 +578,58 @@ export default function CreditRequestForm() {
       {success ? <Alert tone="success">{success}</Alert> : null}
       {submitError ? <Alert tone="error">{submitError}</Alert> : null}
       {submitSuccess ? <Alert tone="success">{submitSuccess}</Alert> : null}
+
+      <SectionCard
+        title="Documentos obligatorios · Renovación por solicitud"
+        description="Cada nueva solicitud exige archivos actualizados de Cédula y Planilla de luz, ligados únicamente a esta solicitud. No se reutilizan archivos de solicitudes anteriores."
+        icon={<Upload size={16} />}
+      >
+        {documentError ? (
+          <div className="mb-3">
+            <Alert tone="error">{documentError}</Alert>
+          </div>
+        ) : null}
+        <FormGrid>
+          <Field
+            label="Copia de cédula (nueva o actualizada)"
+            required
+            htmlFor="credito_doc_cedula"
+            hint="PDF, JPG, PNG o WEBP hasta 3 MB. Se adjunta como documento nuevo de esta solicitud."
+          >
+            <input
+              ref={cedulaInputRef}
+              id="credito_doc_cedula"
+              type="file"
+              accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+              className="block w-full rounded-lg border border-[var(--input)] bg-white px-3 py-2 text-xs text-slate-900"
+              onChange={(event) => void handlePickDocument('cedula', event.target.files?.[0])}
+            />
+          </Field>
+          <Field
+            label="Planilla de luz (nueva o actualizada)"
+            required
+            htmlFor="credito_doc_planilla"
+            hint="PDF, JPG, PNG o WEBP hasta 3 MB. Se adjunta como documento nuevo de esta solicitud."
+          >
+            <input
+              ref={planillaInputRef}
+              id="credito_doc_planilla"
+              type="file"
+              accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+              className="block w-full rounded-lg border border-[var(--input)] bg-white px-3 py-2 text-xs text-slate-900"
+              onChange={(event) => void handlePickDocument('planilla', event.target.files?.[0])}
+            />
+          </Field>
+        </FormGrid>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Badge tone={cedulaFile ? 'green' : 'amber'}>
+            {cedulaFile ? `Cédula: ${cedulaFile.fileName}` : 'Cédula pendiente'}
+          </Badge>
+          <Badge tone={planillaFile ? 'green' : 'amber'}>
+            {planillaFile ? `Planilla: ${planillaFile.fileName}` : 'Planilla de luz pendiente'}
+          </Badge>
+        </div>
+      </SectionCard>
 
       <SectionCard
         title="Encabezado de la solicitud"

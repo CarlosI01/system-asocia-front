@@ -13,6 +13,15 @@ export type { Column } from '@/components/ui/DataTable'
 export { Field, FormGrid, Input, Select, Textarea, inputClass, selectClass, textareaClass } from '@/components/ui/Field'
 export { Label } from '@/components/ui/Label'
 export { Modal } from '@/components/ui/Modal'
+export {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogBody,
+  DialogFooter,
+} from '@/components/ui/Dialog'
 export { PageHeader, StatCard } from '@/components/ui/PageHeader'
 export { Pagination } from '@/components/ui/Pagination'
 export { Separator } from '@/components/ui/Separator'

@@ -8,8 +8,17 @@ import {
   Upload,
 } from 'lucide-react'
 import { Alert, Badge, Button, Field } from '@/components/ui'
-import { creditApi, type CreditApplicationDetail, type CreditSignedDocument } from '@/features/credit/api'
+import {
+  CREDIT_SIGNED_DOCUMENT_LABELS,
+  CREDIT_SIGNED_DOCUMENT_TYPES,
+  creditApi,
+  type CreditApplicationDetail,
+  type CreditDocumentUploadPayload,
+  type CreditSignedDocument,
+  type CreditSignedDocumentType,
+} from '@/features/credit/api'
 import { useUploadSignedDocument } from '@/features/credit/hooks'
+import { readCreditDocumentFile } from '@/features/credit/creditDocuments'
 import {
   creditRequestPdfFileName,
   generateCreditRequestPdf,
@@ -112,6 +121,7 @@ export function buildApplicationPdfValues(
     tipo_credito: application.product.name,
     fecha,
     solicitante_nombre: application.member.name,
+    solicitante_cedula: application.memberIdentityNumber ?? '',
     solicitante_telefono: application.memberPhone ?? '',
     monto_solicitado: application.recommendedAmount ?? application.amountRequested,
     plazo: `${application.termMonths} meses`,
@@ -157,39 +167,26 @@ export async function downloadApplicationPdf(
   return fileName
 }
 
-type PickedFile = {
-  fileName: string
-  contentType: string
-  contentBase64: string
-}
-
-const MAX_SIGNED_FILE_BYTES = 5 * 1024 * 1024
-const ALLOWED_SIGNED_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-])
-
-export function SignedDocumentPanel({
+function SignedDocumentSlot({
   applicationId,
-  status,
-  signedDocument,
-  allowUpload = false,
+  documentType,
+  signedDoc,
+  allowUpload,
   onUploaded,
+  onFeedback,
 }: {
   applicationId: string
-  status: string
-  signedDocument?: CreditSignedDocument | null
-  allowUpload?: boolean
+  documentType: CreditSignedDocumentType
+  signedDoc: CreditSignedDocument | null | undefined
+  allowUpload: boolean
   onUploaded?: () => void
+  onFeedback: (message: string) => void
 }) {
   const upload = useUploadSignedDocument()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const previewUrlRef = useRef<string | null>(null)
-  const [file, setFile] = useState<PickedFile | null>(null)
+  const [file, setFile] = useState<CreditDocumentUploadPayload | null>(null)
   const [fileError, setFileError] = useState('')
-  const [feedback, setFeedback] = useState('')
   const [actionError, setActionError] = useState('')
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -215,7 +212,11 @@ export function SignedDocumentPanel({
     setActionError('')
     setLoadingPreview(true)
     try {
-      const { blob, contentType } = await creditApi.signedDocumentFile(applicationId, true)
+      const { blob, contentType } = await creditApi.signedDocumentFile(
+        applicationId,
+        true,
+        documentType,
+      )
       clearPreview()
       const url = URL.createObjectURL(blob)
       previewUrlRef.current = url
@@ -232,13 +233,13 @@ export function SignedDocumentPanel({
     setActionError('')
     setDownloading(true)
     try {
-      const { blob } = await creditApi.signedDocumentFile(applicationId, false)
+      const { blob } = await creditApi.signedDocumentFile(applicationId, false, documentType)
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download =
-        signedDocument?.fileName?.trim() ||
-        `Solicitud_firmada_${applicationId.slice(0, 8)}.pdf`
+        signedDoc?.fileName?.trim() ||
+        `${CREDIT_SIGNED_DOCUMENT_LABELS[documentType].replace(/\s+/g, '_')}_${applicationId.slice(0, 8)}.pdf`
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
@@ -250,41 +251,23 @@ export function SignedDocumentPanel({
     }
   }
 
-  function handleFile(selected: File | undefined) {
+  async function handleFile(selected: File | undefined) {
     setFileError('')
-    setFeedback('')
     if (!selected) {
       setFile(null)
       return
     }
-    if (selected.size > MAX_SIGNED_FILE_BYTES) {
+    try {
+      setFile(await readCreditDocumentFile(selected))
+    } catch (error) {
       setFile(null)
-      setFileError('El archivo supera el límite de 5 MB. Comprime el PDF o la imagen e inténtalo de nuevo.')
-      return
+      if (inputRef.current) inputRef.current.value = ''
+      setFileError(error instanceof Error ? error.message : 'No se pudo leer el archivo.')
     }
-    if (!ALLOWED_SIGNED_TYPES.has(selected.type)) {
-      setFile(null)
-      setFileError('Formato no permitido. Sube un PDF, JPG, PNG o WEBP firmado.')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setFile({
-        fileName: selected.name,
-        contentType: selected.type,
-        contentBase64: String(reader.result ?? ''),
-      })
-    }
-    reader.onerror = () => {
-      setFile(null)
-      setFileError('No se pudo leer el archivo seleccionado.')
-    }
-    reader.readAsDataURL(selected)
   }
 
   async function handleUpload() {
     setFileError('')
-    setFeedback('')
     setActionError('')
     if (!file) {
       setFileError('Selecciona el documento firmado en PDF o imagen antes de enviar.')
@@ -294,6 +277,7 @@ export function SignedDocumentPanel({
       await upload.mutateAsync({
         applicationId,
         input: {
+          documentType,
           fileName: file.fileName,
           contentType: file.contentType,
           contentBase64: file.contentBase64,
@@ -301,11 +285,8 @@ export function SignedDocumentPanel({
       })
       setFile(null)
       if (inputRef.current) inputRef.current.value = ''
-      setFeedback(
-        status === 'pendiente_firma'
-          ? 'Documento firmado subido correctamente. La solicitud fue enviada a Gerencia (EN_REVISION_GERENCIA).'
-          : 'Documento firmado actualizado correctamente.',
-      )
+      onFeedback(`${CREDIT_SIGNED_DOCUMENT_LABELS[documentType]} subida correctamente.`)
+      clearPreview()
       onUploaded?.()
     } catch (error) {
       setFileError(getErrorMessage(error))
@@ -318,47 +299,27 @@ export function SignedDocumentPanel({
     <div className="rounded-xl border border-[var(--border)] bg-white p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2">
-          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--accent)] text-[var(--primary)]">
-            <FileText size={15} />
+          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--accent)] text-[var(--primary)]">
+            <FileText size={14} />
           </span>
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-              Documento firmado · Comité, Garante y Responsable (Socio)
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-800">
+              {CREDIT_SIGNED_DOCUMENT_LABELS[documentType]}
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
-              {signedDocument
-                ? 'Archivo firmado adjunto a la solicitud. Gerencia debe revisarlo antes de su dictamen.'
-                : 'Aún no se ha subido el documento firmado. Sin este archivo no se puede enviar la solicitud a Gerencia.'}
+              {signedDoc
+                ? `Archivo firmado: ${signedDoc.fileName ?? 'documento adjunto'} · ${dateTime(signedDoc.registeredAt)}`
+                : 'Pendiente de subir el documento firmado en PDF o imagen.'}
             </p>
           </div>
         </div>
-        <Badge tone={signedDocument ? 'green' : 'amber'}>
-          {signedDocument ? 'Firmado adjunto' : 'Falta documento firmado'}
+        <Badge tone={signedDoc ? 'green' : 'amber'}>
+          {signedDoc ? 'Firmado adjunto' : 'Falta firmado'}
         </Badge>
       </div>
 
-      {signedDocument ? (
-        <div className="mt-3 space-y-2">
-          <div className="grid gap-2 rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3 text-[11.5px] sm:grid-cols-3">
-            <div className="min-w-0 sm:col-span-2">
-              <p className="text-[10.5px] font-medium text-slate-600">Archivo</p>
-              <p className="break-words font-semibold text-slate-950">
-                {signedDocument.fileName ?? 'Documento firmado'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10.5px] font-medium text-slate-600">Fecha de carga</p>
-              <p className="font-semibold text-slate-950">
-                {dateTime(signedDocument.registeredAt)}
-              </p>
-            </div>
-            <div className="sm:col-span-3">
-              <p className="text-[10.5px] font-medium text-slate-600">Usuario que subió el archivo</p>
-              <p className="font-semibold text-slate-950">
-                {signedDocument.registeredByName ?? signedDocument.registeredBy ?? 'Usuario del sistema'}
-              </p>
-            </div>
-          </div>
+      {signedDoc ? (
+        <div className="mt-2.5 space-y-2">
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -376,31 +337,31 @@ export function SignedDocumentPanel({
               loading={downloading}
               onClick={() => void handleDownload()}
             >
-              Descargar firmado
+              Descargar
             </Button>
           </div>
           {previewUrl ? (
             <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-[#fafbfa]">
               <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
                 <p className="text-[11px] font-semibold text-slate-800">
-                  Vista previa del documento firmado
+                  Vista previa · {CREDIT_SIGNED_DOCUMENT_LABELS[documentType]}
                 </p>
                 <Button size="sm" variant="ghost" onClick={clearPreview}>
-                  Cerrar vista previa
+                  Cerrar
                 </Button>
               </div>
               {isPdf ? (
                 <iframe
-                  title="Vista previa del documento firmado"
+                  title={`Vista previa ${CREDIT_SIGNED_DOCUMENT_LABELS[documentType]}`}
                   src={previewUrl}
-                  className="h-[420px] w-full bg-white"
+                  className="h-[360px] w-full bg-white"
                 />
               ) : (
-                <div className="flex max-h-[420px] justify-center overflow-auto bg-white p-3">
+                <div className="flex max-h-[360px] justify-center overflow-auto bg-white p-3">
                   <img
                     src={previewUrl}
-                    alt="Documento firmado"
-                    className="max-h-[400px] max-w-full object-contain"
+                    alt={CREDIT_SIGNED_DOCUMENT_LABELS[documentType]}
+                    className="max-h-[340px] max-w-full object-contain"
                   />
                 </div>
               )}
@@ -410,32 +371,23 @@ export function SignedDocumentPanel({
       ) : null}
 
       {actionError ? (
-        <div className="mt-3">
+        <div className="mt-2.5">
           <Alert tone="error">{actionError}</Alert>
-        </div>
-      ) : null}
-      {feedback ? (
-        <div className="mt-3">
-          <Alert tone="success">{feedback}</Alert>
         </div>
       ) : null}
 
       {allowUpload ? (
-        <div className="mt-3 space-y-2 rounded-lg border border-dashed border-[var(--border-strong,#b8c7bd)] bg-[#fafbfa] p-3">
+        <div className="mt-2.5 space-y-2 rounded-lg border border-dashed border-[var(--border-strong,#b8c7bd)] bg-[#fafbfa] p-3">
           <Field
-            label={
-              status === 'pendiente_firma'
-                ? 'Subir PDF o imagen firmada para enviar a Gerencia'
-                : 'Reemplazar documento firmado'
-            }
-            hint="Firmas requeridas: integrantes del Comité de Crédito, Garante (si aplica) y Responsable (Socio). PDF, JPG, PNG o WEBP hasta 5 MB."
+            label="Subir PDF o imagen firmada (máx. 3 MB)"
+            hint="PDF, JPG, PNG o WEBP. La solicitud pasa a Gerencia cuando estén subidas Resolución, Pagaré y Acta."
           >
             <input
               ref={inputRef}
               type="file"
               accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
               className="block w-full rounded-lg border border-[var(--input)] bg-white px-3 py-2 text-xs text-slate-900"
-              onChange={(event) => handleFile(event.target.files?.[0])}
+              onChange={(event) => void handleFile(event.target.files?.[0])}
             />
           </Field>
           {file ? (
@@ -448,24 +400,97 @@ export function SignedDocumentPanel({
               <AlertTriangle size={13} className="mt-0.5 shrink-0" /> {fileError}
             </p>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-600">
-              {status === 'pendiente_firma'
-                ? 'Al subir el documento firmado la solicitud pasa a EN_REVISION_GERENCIA.'
-                : 'Si reemplazas el archivo, Gerencia verá la versión más reciente.'}
-            </span>
+          <div className="flex justify-end">
             <Button
               size="sm"
               icon={<Upload size={14} />}
               loading={upload.isPending}
               onClick={() => void handleUpload()}
             >
-              {status === 'pendiente_firma'
-                ? 'Subir documento firmado y enviar a Gerencia'
-                : 'Subir documento firmado'}
+              {signedDoc ? 'Reemplazar firmado' : 'Subir firmado'}
             </Button>
           </div>
         </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function SignedDocumentPanel({
+  applicationId,
+  status,
+  signedDocument,
+  signedDocuments,
+  signedDocumentsComplete,
+  allowUpload = false,
+  onUploaded,
+}: {
+  applicationId: string
+  status: string
+  signedDocument?: CreditSignedDocument | null
+  signedDocuments?: Partial<Record<CreditSignedDocumentType, CreditSignedDocument | null>> | null
+  signedDocumentsComplete?: boolean
+  allowUpload?: boolean
+  onUploaded?: () => void
+}) {
+  const [feedback, setFeedback] = useState('')
+  const docs = signedDocuments ?? {
+    resolucion_firmada: null,
+    pagare_firmado: null,
+    acta_firmada: null,
+  }
+  const hasAnyNew = CREDIT_SIGNED_DOCUMENT_TYPES.some((type) => Boolean(docs[type]))
+  const legacySigned = !hasAnyNew && Boolean(signedDocument)
+  const complete =
+    Boolean(signedDocumentsComplete) ||
+    CREDIT_SIGNED_DOCUMENT_TYPES.every((type) => Boolean(docs[type])) ||
+    legacySigned
+  const uploadedCount = CREDIT_SIGNED_DOCUMENT_TYPES.filter((type) => Boolean(docs[type])).length
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+            Documentos firmados del Comité
+          </p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+            Sube los 3 documentos firmados (Resolución, Pagaré y Acta) ligados a esta solicitud.
+            Son requisito previo para enviarla a Gerencia (EN_REVISION_GERENCIA).
+          </p>
+        </div>
+        <Badge tone={complete ? 'green' : 'amber'}>
+          {complete ? '3/3 firmados' : `${uploadedCount}/3 firmados`}
+        </Badge>
+      </div>
+
+      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
+      {legacySigned ? (
+        <Alert tone="info">
+          Esta solicitud conserva un documento firmado del flujo anterior. Para el flujo nuevo se
+          requieren Resolución, Pagaré y Acta firmados.
+        </Alert>
+      ) : null}
+
+      <div className="grid gap-2 lg:grid-cols-1">
+        {CREDIT_SIGNED_DOCUMENT_TYPES.map((documentType) => (
+          <SignedDocumentSlot
+            key={documentType}
+            applicationId={applicationId}
+            documentType={documentType}
+            signedDoc={docs[documentType]}
+            allowUpload={allowUpload}
+            onUploaded={onUploaded}
+            onFeedback={setFeedback}
+          />
+        ))}
+      </div>
+
+      {status === 'pendiente_firma' ? (
+        <p className="text-[11px] leading-relaxed text-slate-600">
+          Al completar los 3 documentos firmados la solicitud pasa automáticamente a
+          EN_REVISION_GERENCIA.
+        </p>
       ) : null}
     </div>
   )

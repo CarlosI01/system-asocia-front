@@ -7,6 +7,17 @@ export type CommitteeMember = {
   cargo: string
 }
 
+export type CreditAuthorities = {
+  presidentaNombre: string
+  presidentaCedula: string
+  secretariaNombre: string
+  secretariaCedula: string
+  vocalNombre: string
+  vocalCedula: string
+  gerenteNombre: string
+  gerenteCedula: string
+}
+
 export type SystemConfiguration = {
   id: string
   associationId: string
@@ -26,6 +37,9 @@ export type SystemConfiguration = {
   textoAutorizacionCaja: string
   textoTerminosCondiciones: string
   comiteIntegrantes?: CommitteeMember[]
+  creditoGastosAdministrativos?: string
+  creditoDesgravamen?: string
+  creditoAutoridades?: CreditAuthorities
   createdAt: string
   updatedAt: string
 }

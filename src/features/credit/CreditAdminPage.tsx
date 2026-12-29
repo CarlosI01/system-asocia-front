@@ -25,9 +25,17 @@ import {
   Button,
   Card,
   CardHeader,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Field,
   FormGrid,
   Input,
+  Label,
   Modal,
   PageHeader,
   Pagination,
@@ -61,6 +69,7 @@ import {
 } from '@/features/credit/hooks'
 import type {
   CreditAdminApplication,
+  CreditApplicationDetail,
   CreditLoanSummary,
   CreditPolicy,
   LoanDetail,
@@ -88,10 +97,16 @@ import {
 import { useAuthStore } from '@/stores/useAuthStore'
 import CreditRequestForm from '@/features/credit/CreditRequestForm'
 import { useConfiguration } from '@/features/configuration/hooks'
+import type { SystemConfiguration } from '@/features/configuration/api'
 import {
   SignedDocumentPanel,
   downloadApplicationPdf,
 } from '@/features/credit/CreditWorkflow'
+import {
+  downloadCommitteeDocuments,
+  type CommitteeDocumentKind,
+} from '@/features/credit/creditDocuments'
+import { amountToSpanishWords } from '@/features/credit/committeeDocumentsPdf'
 
 type AdminTab = 'solicitud' | 'comite' | 'gerencia' | 'nomina' | 'catalogo'
 type DetailMode = 'comite' | 'gerencia'
@@ -1013,6 +1028,7 @@ function ApplicationDetailModal({
   const [waNotice, setWaNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null)
   const [loanModalOpen, setLoanModalOpen] = useState(false)
   const [generatingPdf, setGeneratingPdf] = useState(false)
+  const [generatingDoc, setGeneratingDoc] = useState<CommitteeDocumentKind | 'all' | null>(null)
   const [pdfError, setPdfError] = useState('')
 
   const application = detail.data ?? null
@@ -1052,8 +1068,11 @@ function ApplicationDetailModal({
     mode === 'gerencia' &&
     ['por_desembolsar', 'aprobada_gerencia', 'desembolsado'].includes(application.status)
   const showLoan = mode === 'gerencia' && Boolean(application.loan)
+  const signedDocumentsComplete =
+    application.signedDocumentsComplete ?? Boolean(application.signedDocument)
   const showSignedDocumentPanel =
     Boolean(application.signedDocument) ||
+    Boolean(application.signedDocuments && Object.values(application.signedDocuments).some(Boolean)) ||
     ['pendiente_firma', 'en_revision_gerencia', 'por_desembolsar', 'aprobada_gerencia', 'desembolsado'].includes(
       application.status,
     )
@@ -1061,7 +1080,7 @@ function ApplicationDetailModal({
     (mode === 'comite' && application.status === 'pendiente_firma' && canCommittee) ||
     (mode === 'gerencia' &&
       application.status === 'en_revision_gerencia' &&
-      !application.signedDocument &&
+      !signedDocumentsComplete &&
       canManagementReview)
 
   const mutationError =
@@ -1078,6 +1097,26 @@ function ApplicationDetailModal({
       setPdfError(getErrorMessage(error))
     } finally {
       setGeneratingPdf(false)
+    }
+  }
+
+  async function handleDownloadCommitteeDocs(kind: CommitteeDocumentKind | 'all') {
+    if (!application) return
+    setPdfError('')
+    setGeneratingDoc(kind)
+    try {
+      const result = await downloadCommitteeDocuments({
+        application,
+        configuration: configuration.data,
+        kinds: kind === 'all' ? ['resolucion', 'pagare', 'acta'] : [kind],
+      })
+      if (result.error) {
+        setPdfError(result.error)
+      } else {
+        setFeedback(`Documentos generados: ${result.downloaded.join(', ')}.`)
+      }
+    } finally {
+      setGeneratingDoc(null)
     }
   }
 
@@ -1105,24 +1144,58 @@ function ApplicationDetailModal({
     }
   }
 
-  function submitCommittee(decision: 'approve' | 'reject', observation: string, amountApproved?: string) {
+  function submitCommittee(
+    decision: 'approve' | 'reject',
+    observation: string,
+    amountApproved?: string,
+    session?: {
+      numeroActa: string
+      ciudad: string
+      fechaReunion: string
+      horaInicio: string
+      horaFin: string
+      gastosAdministrativos: string
+      desgravamen: string
+      descripcionPrenda: string
+    },
+  ) {
     committeeReview.mutate(
       {
         applicationId,
         input: {
           decision,
           observation: observation.trim(),
-          amountApproved: decision === 'approve' && amountApproved?.trim() ? amountApproved.trim() : undefined,
+          amountApproved:
+            decision === 'approve' && amountApproved?.trim()
+              ? amountApproved.trim()
+              : undefined,
+          ...(decision === 'approve' && session ? session : {}),
         },
       },
       {
-        onSuccess: () => {
+        onSuccess: (response) => {
           setPanel(null)
-          setFeedback(
-            decision === 'approve'
-              ? 'Solicitud aprobada por el Comité: pasa a PENDIENTE_FIRMA. Descarga el PDF oficial A4 con los bloques de firma de Comité de Crédito, Garante y Responsable (Socio) y sube el documento firmado para enviarla a Gerencia (EN_REVISION_GERENCIA).'
-              : 'Solicitud rechazada en Comité con el motivo registrado (RECHAZADO).',
-          )
+          if (decision === 'approve') {
+            const updated = response.data
+            setFeedback(
+              'Solicitud aprobada por el Comité: pasa a PENDIENTE_FIRMA. Se generan la Resolución, el Pagaré y el Acta con los valores congelados de la sesión.',
+            )
+            void (async () => {
+              const result = await downloadCommitteeDocuments({
+                application: updated,
+                configuration: configuration.data,
+              })
+              if (result.error) {
+                setPdfError(result.error)
+              } else {
+                setFeedback(
+                  `Solicitud aprobada por el Comité. PDFs generados: ${result.downloaded.join(', ')}. Firma los 3 documentos, súbelos y se enviará a Gerencia (EN_REVISION_GERENCIA).`,
+                )
+              }
+            })()
+          } else {
+            setFeedback('Solicitud rechazada en Comité con el motivo registrado (RECHAZADO).')
+          }
         },
       },
     )
@@ -1202,6 +1275,64 @@ function ApplicationDetailModal({
               <strong>Garante</strong> y <strong>Responsable (Socio)</strong>.
             </span>
           </div>
+
+          {application.committeeSession ? (
+            <div className="rounded-xl border border-[var(--border)] bg-white p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                    Documentos oficiales del Comité · Resolución, Pagaré y Acta
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                    Acta #{application.committeeSession.numeroActa} ·{' '}
+                    {application.committeeSession.ciudad} ·{' '}
+                    {dateOnly(application.committeeSession.fechaReunion)} ·{' '}
+                    {application.committeeSession.horaInicio}–{application.committeeSession.horaFin} ·
+                    Tasa congelada {application.committeeSession.tasaInteresAplicada ?? '—'}% mensual ·
+                    Total a liquidar {money(application.committeeSession.totalLiquidar)}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Download size={13} />}
+                  loading={generatingDoc === 'all'}
+                  onClick={() => void handleDownloadCommitteeDocs('all')}
+                >
+                  Descargar los 3 PDFs
+                </Button>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Download size={13} />}
+                  loading={generatingDoc === 'resolucion'}
+                  onClick={() => void handleDownloadCommitteeDocs('resolucion')}
+                >
+                  Resolución
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Download size={13} />}
+                  loading={generatingDoc === 'pagare'}
+                  onClick={() => void handleDownloadCommitteeDocs('pagare')}
+                >
+                  Pagaré
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Download size={13} />}
+                  loading={generatingDoc === 'acta'}
+                  onClick={() => void handleDownloadCommitteeDocs('acta')}
+                >
+                  Acta
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
             <div className="rounded-lg border border-[var(--border)] bg-[#fafbfa] p-3">
@@ -1382,12 +1513,12 @@ function ApplicationDetailModal({
               applicationId={application.id}
               status={application.status}
               signedDocument={application.signedDocument}
+              signedDocuments={application.signedDocuments}
+              signedDocumentsComplete={signedDocumentsComplete}
               allowUpload={allowSignedUpload}
               onUploaded={() => {
                 setFeedback(
-                  application.status === 'pendiente_firma'
-                    ? 'Documento firmado subido: la solicitud pasó a EN_REVISION_GERENCIA para el dictamen de Gerencia.'
-                    : 'Documento firmado actualizado.',
+                  'Documento firmado actualizado. La solicitud pasa a EN_REVISION_GERENCIA cuando los 3 documentos firmados están completos.',
                 )
               }}
             />
@@ -1492,17 +1623,17 @@ function ApplicationDetailModal({
 
           {isPendingSignature && !panel ? (
             <Alert tone="info" title="Solicitud aprobada por Comité · Pendiente de firma">
-              Descarga el PDF oficial A4 con los bloques de firma de Comité de Crédito, Garante y
-              Responsable (Socio), recoge las firmas y sube el documento firmado (PDF o imagen) en la
-              sección <strong>Documento firmado</strong>. Solo al subirlo se enviará a Gerencia
-              (EN_REVISION_GERENCIA).
+              Descarga la Resolución, el Pagaré y el Acta generados con los valores congelados de
+              la sesión, recoge las firmas y sube los 3 documentos firmados (PDF o imagen) en{' '}
+              <strong>Documentos firmados del Comité</strong>. Solo al completarlos se enviará a
+              Gerencia (EN_REVISION_GERENCIA).
             </Alert>
           ) : null}
 
           {isPendingCommittee && !panel ? (
             <div className="flex flex-wrap gap-2">
               <Button icon={<ShieldCheck size={14} />} onClick={() => setPanel('committee-approve')}>
-                Aprobar y pasar a firmas
+                Aprobar y generar documentos
               </Button>
               <Button
                 variant="danger"
@@ -1516,19 +1647,19 @@ function ApplicationDetailModal({
 
           {isPendingManagement && !panel ? (
             <div className="space-y-3">
-              {!application.signedDocument ? (
-                <Alert tone="warning" title="Falta el documento firmado">
-                  No se puede aprobar en Gerencia hasta que se suba el documento firmado por el
-                  Comité de Crédito, el Garante y el Responsable (Socio).
+              {!signedDocumentsComplete ? (
+                <Alert tone="warning" title="Faltan documentos firmados">
+                  No se puede aprobar en Gerencia hasta que se suban la Resolución, el Pagaré y el
+                  Acta firmados por el Comité de Crédito.
                 </Alert>
               ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button
                   icon={<BadgeCheck size={14} />}
-                  disabled={!application.signedDocument}
+                  disabled={!signedDocumentsComplete}
                   title={
-                    !application.signedDocument
-                      ? 'Sube primero el documento firmado'
+                    !signedDocumentsComplete
+                      ? 'Sube primero los 3 documentos firmados'
                       : 'Aprobar y pasar a POR_DESEMBOLSAR'
                   }
                   onClick={() => setPanel('management-approve')}
@@ -1563,22 +1694,6 @@ function ApplicationDetailModal({
                 Deep-link gratuito wa.me con la plantilla de aprobación de Gerencia.
               </span>
             </div>
-          ) : null}
-
-          {panel === 'committee-approve' ? (
-            <ReviewActionForm
-              title="Aprobación en Comité (Nivel 1)"
-              description="La solicitud pasará de EN_REVISION_COMITE a PENDIENTE_FIRMA. Se guardará el usuario, su rol, la fecha y la observación. Después se descarga el PDF con firmas y se sube el documento firmado para enviarlo a Gerencia."
-              confirmLabel="Aprobar y pasar a firmas"
-              decision="approve"
-              suggestedAmount={application.amountRequested}
-              loading={mutationPending}
-              defaultObservation="Aprobado en Comité; pendiente de firma para enviar a Gerencia."
-              onCancel={() => setPanel(null)}
-              onSubmit={(observation, amountApproved) =>
-                submitCommittee('approve', observation, amountApproved)
-              }
-            />
           ) : null}
 
           {panel === 'committee-reject' ? (
@@ -1638,7 +1753,323 @@ function ApplicationDetailModal({
       {loanModalOpen && loanId ? (
         <LoanScheduleModal loanId={loanId} onClose={() => setLoanModalOpen(false)} />
       ) : null}
+
+      {panel === 'committee-approve' ? (
+        <CommitteeApprovalDialog
+          application={application}
+          configuration={configuration.data}
+          loading={committeeReview.isPending}
+          error={committeeReview.error ? getErrorMessage(committeeReview.error) : null}
+          onCancel={() => {
+            committeeReview.reset()
+            setPanel(null)
+          }}
+          onSubmit={(payload) =>
+            submitCommittee(
+              'approve',
+              payload.observation,
+              payload.amountApproved,
+              payload.session,
+            )
+          }
+        />
+      ) : null}
     </>
+  )
+}
+
+function CommitteeApprovalDialog({
+  application,
+  configuration,
+  loading,
+  error,
+  onCancel,
+  onSubmit,
+}: {
+  application: CreditApplicationDetail
+  configuration?: SystemConfiguration | null
+  loading: boolean
+  error: string | null
+  onCancel: () => void
+  onSubmit: (payload: {
+    observation: string
+    amountApproved: string
+    session: {
+      numeroActa: string
+      ciudad: string
+      fechaReunion: string
+      horaInicio: string
+      horaFin: string
+      gastosAdministrativos: string
+      desgravamen: string
+      descripcionPrenda: string
+    }
+  }) => void
+}) {
+  const session = application.committeeSession
+  const [numeroActa, setNumeroActa] = useState(session?.numeroActa ?? '')
+  const [ciudad, setCiudad] = useState(session?.ciudad ?? '')
+  const [fechaReunion, setFechaReunion] = useState(
+    session?.fechaReunion ?? todayIso(),
+  )
+  const [horaInicio, setHoraInicio] = useState(session?.horaInicio || '09:00')
+  const [horaFin, setHoraFin] = useState(session?.horaFin || '10:00')
+  const [gastosAdministrativos, setGastosAdministrativos] = useState(
+    session?.gastosAdministrativos ??
+      configuration?.creditoGastosAdministrativos ??
+      '0.00',
+  )
+  const [desgravamen, setDesgravamen] = useState(
+    session?.desgravamen ?? configuration?.creditoDesgravamen ?? '0.00',
+  )
+  const [descripcionPrenda, setDescripcionPrenda] = useState(
+    session?.descripcionPrenda ?? application.descripcionPrenda ?? '',
+  )
+  const [amountApproved, setAmountApproved] = useState(
+    application.recommendedAmount ?? application.amountRequested,
+  )
+  const [observation, setObservation] = useState(
+    'Aprobado en Comité; pendiente de firma para enviar a Gerencia.',
+  )
+  const [formError, setFormError] = useState('')
+
+  const amountNumber = Number(amountApproved)
+  const gastosNumber = Number(gastosAdministrativos)
+  const desgravamenNumber = Number(desgravamen)
+  const totalLiquidar =
+    Number.isFinite(amountNumber) && Number.isFinite(gastosNumber) && Number.isFinite(desgravamenNumber)
+      ? amountNumber - gastosNumber - desgravamenNumber
+      : NaN
+
+  function submit() {
+    setFormError('')
+    if (!/^\d+(\.\d{1,2})?$/.test(amountApproved.trim()) || Number(amountApproved) <= 0) {
+      setFormError('Ingresa un monto aprobado válido (mayor a cero, hasta dos decimales).')
+      return
+    }
+    if (!numeroActa.trim()) {
+      setFormError('Ingresa el número de acta de la sesión del Comité.')
+      return
+    }
+    if (ciudad.trim().length < 2) {
+      setFormError('Ingresa la ciudad de la sesión del Comité.')
+      return
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaReunion)) {
+      setFormError('Selecciona la fecha de la reunión del Comité.')
+      return
+    }
+    if (!/^\d{2}:\d{2}$/.test(horaInicio) || !/^\d{2}:\d{2}$/.test(horaFin)) {
+      setFormError('Ingresa la hora de inicio y fin de la sesión (HH:MM).')
+      return
+    }
+    if (horaFin < horaInicio) {
+      setFormError('La hora de fin no puede ser anterior a la hora de inicio.')
+      return
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(gastosAdministrativos.trim())) {
+      setFormError('Ingresa los gastos administrativos con hasta dos decimales.')
+      return
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(desgravamen.trim())) {
+      setFormError('Ingresa el desgravamen con hasta dos decimales.')
+      return
+    }
+    if (!Number.isFinite(totalLiquidar) || totalLiquidar < 0) {
+      setFormError('Los gastos administrativos y el desgravamen no pueden superar el monto aprobado.')
+      return
+    }
+    if (descripcionPrenda.trim().length < 2) {
+      setFormError('Describe la prenda en garantía (o escribe "Sin prenda").')
+      return
+    }
+    onSubmit({
+      observation,
+      amountApproved: amountApproved.trim(),
+      session: {
+        numeroActa: numeroActa.trim(),
+        ciudad: ciudad.trim(),
+        fechaReunion,
+        horaInicio,
+        horaFin,
+        gastosAdministrativos: gastosAdministrativos.trim(),
+        desgravamen: desgravamen.trim(),
+        descripcionPrenda: descripcionPrenda.trim(),
+      },
+    })
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={() => {
+        if (!loading) onCancel()
+      }}
+    >
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>Aprobación en Comité · Sesión y documentos oficiales</DialogTitle>
+          <DialogDescription>
+            Confirma los datos de la sesión del Comité para congelar los valores en la solicitud y
+            generar la Resolución, el Pagaré (con cronograma según la modalidad) y el Acta de
+            Aprobación. La solicitud pasará a PENDIENTE_FIRMA.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-4">
+            {error ? <Alert tone="error">{error}</Alert> : null}
+            {formError ? <Alert tone="error">{formError}</Alert> : null}
+            <FormGrid>
+              <Field label="N° de acta" required htmlFor="comite_numero_acta">
+                <Input
+                  id="comite_numero_acta"
+                  value={numeroActa}
+                  onChange={(event) => setNumeroActa(event.target.value)}
+                  placeholder="Ej. ACTA-2026-001"
+                  maxLength={60}
+                />
+              </Field>
+              <Field label="Ciudad" required htmlFor="comite_ciudad">
+                <Input
+                  id="comite_ciudad"
+                  value={ciudad}
+                  onChange={(event) => setCiudad(event.target.value)}
+                  placeholder="Ej. Quito"
+                  maxLength={120}
+                />
+              </Field>
+              <Field label="Fecha de reunión" required htmlFor="comite_fecha_reunion">
+                <Input
+                  id="comite_fecha_reunion"
+                  type="date"
+                  value={fechaReunion}
+                  onChange={(event) => setFechaReunion(event.target.value)}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Hora inicio" required htmlFor="comite_hora_inicio">
+                  <Input
+                    id="comite_hora_inicio"
+                    type="time"
+                    value={horaInicio}
+                    onChange={(event) => setHoraInicio(event.target.value)}
+                  />
+                </Field>
+                <Field label="Hora fin" required htmlFor="comite_hora_fin">
+                  <Input
+                    id="comite_hora_fin"
+                    type="time"
+                    value={horaFin}
+                    onChange={(event) => setHoraFin(event.target.value)}
+                  />
+                </Field>
+              </div>
+              <Field label="Monto aprobado (USD)" required htmlFor="comite_monto_aprobado">
+                <Input
+                  id="comite_monto_aprobado"
+                  inputMode="decimal"
+                  value={amountApproved}
+                  onChange={(event) => setAmountApproved(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Gastos administrativos (USD)"
+                required
+                htmlFor="comite_gastos"
+                hint="Precargado de Configuraciones; editable para esta solicitud."
+              >
+                <Input
+                  id="comite_gastos"
+                  inputMode="decimal"
+                  value={gastosAdministrativos}
+                  onChange={(event) => setGastosAdministrativos(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Desgravamen (USD)"
+                required
+                htmlFor="comite_desgravamen"
+                hint="Precargado de Configuraciones; editable para esta solicitud."
+              >
+                <Input
+                  id="comite_desgravamen"
+                  inputMode="decimal"
+                  value={desgravamen}
+                  onChange={(event) => setDesgravamen(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Descripción de la prenda"
+                required
+                htmlFor="comite_prenda"
+                className="sm:col-span-2"
+                hint="Precargada de la solicitud si existe; editable. Se imprime en el Pagaré."
+              >
+                <Textarea
+                  id="comite_prenda"
+                  rows={2}
+                  value={descripcionPrenda}
+                  onChange={(event) => setDescripcionPrenda(event.target.value)}
+                  placeholder="Ej. Artefacto, marca, modelo, serie, propietario…"
+                />
+              </Field>
+              <Field label="Observación" htmlFor="comite_observacion_aprobacion" className="sm:col-span-2">
+                <Textarea
+                  id="comite_observacion_aprobacion"
+                  rows={2}
+                  value={observation}
+                  onChange={(event) => setObservation(event.target.value)}
+                />
+              </Field>
+            </FormGrid>
+            <div className="rounded-xl border border-[#cfe6da] bg-[#f2f9f5] p-3 text-[11.5px] text-slate-800">
+              <p className="font-semibold text-slate-950">Resumen congelado</p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div>
+                  <p className="text-[10.5px] text-slate-600">Monto aprobado</p>
+                  <p className="font-semibold tabular-nums">{money(amountApproved || '0')}</p>
+                </div>
+                <div>
+                  <p className="text-[10.5px] text-slate-600">Gastos administrativos</p>
+                  <p className="font-semibold tabular-nums">{money(gastosAdministrativos || '0')}</p>
+                </div>
+                <div>
+                  <p className="text-[10.5px] text-slate-600">Desgravamen</p>
+                  <p className="font-semibold tabular-nums">{money(desgravamen || '0')}</p>
+                </div>
+                <div>
+                  <p className="text-[10.5px] text-slate-600">Total a liquidar</p>
+                  <p className="font-semibold tabular-nums">
+                    {Number.isFinite(totalLiquidar) ? money(totalLiquidar) : '—'}
+                  </p>
+                </div>
+              </div>
+              {Number.isFinite(totalLiquidar) && totalLiquidar >= 0 ? (
+                <p className="mt-2 text-[11px] font-medium text-[#1b6b4a]">
+                  Total en letras: {amountToSpanishWords(totalLiquidar)}
+                </p>
+              ) : null}
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-600">
+              Al confirmar se guardarán en la solicitud el acta, ciudad, fecha, horas, gastos,
+              desgravamen, prenda, autoridades vigentes y la tasa mensual congelada
+              {application.tasaInteresVigente ? ` (${application.tasaInteresVigente}% mensual)` : ''}.
+            </p>
+            <Label className="block text-[11px] font-medium text-slate-600">
+              Los 3 PDFs se descargarán automáticamente al aprobar.
+            </Label>
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="secondary" onClick={onCancel} disabled={loading}>
+            Cancelar
+          </Button>
+          <Button icon={<ShieldCheck size={14} />} loading={loading} onClick={submit}>
+            Aprobar y generar documentos
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

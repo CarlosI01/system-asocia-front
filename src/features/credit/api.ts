@@ -182,6 +182,12 @@ export type OfficialCreditRequestResult = {
   viability: CreditViability
 }
 
+export type CreditDocumentUploadPayload = {
+  fileName: string
+  contentType: string
+  contentBase64: string
+}
+
 export type SubmitOfficialCreditRequestInput = {
   memberId: string
   policyId?: string
@@ -192,6 +198,55 @@ export type SubmitOfficialCreditRequestInput = {
   modalidadPago: 'CAPITAL_MAS_INTERES' | 'SOLO_INTERES'
   purpose: string
   observations?: string
+  descripcionPrenda?: string
+  /** Renovación obligatoria en cada nueva solicitud. */
+  cedula: CreditDocumentUploadPayload
+  planillaLuz: CreditDocumentUploadPayload
+  solicitudCredito?: CreditDocumentUploadPayload
+}
+
+export type CreditSignedDocumentType =
+  | 'resolucion_firmada'
+  | 'pagare_firmado'
+  | 'acta_firmada'
+
+export const CREDIT_SIGNED_DOCUMENT_TYPES: readonly CreditSignedDocumentType[] = [
+  'resolucion_firmada',
+  'pagare_firmado',
+  'acta_firmada',
+]
+
+export const CREDIT_SIGNED_DOCUMENT_LABELS: Record<CreditSignedDocumentType, string> = {
+  resolucion_firmada: 'Resolución firmada',
+  pagare_firmado: 'Pagaré firmado',
+  acta_firmada: 'Acta firmada',
+}
+
+export type CreditCommitteeAuthorities = {
+  presidentaNombre: string
+  presidentaCedula: string
+  secretariaNombre: string
+  secretariaCedula: string
+  vocalNombre: string
+  vocalCedula: string
+  gerenteNombre: string
+  gerenteCedula: string
+}
+
+export type CreditCommitteeSession = {
+  numeroActa: string
+  ciudad: string
+  fechaReunion: string | null
+  horaInicio: string
+  horaFin: string
+  gastosAdministrativos: string
+  desgravamen: string
+  descripcionPrenda: string
+  autoridades: CreditCommitteeAuthorities
+  tasaInteresAplicada: string | null
+  montoAprobado: string
+  totalLiquidar: string
+  loanNumber: string | null
 }
 
 export type CreditApplicationDetail = CreditApplication & {
@@ -240,6 +295,11 @@ export type CreditApplicationDetail = CreditApplication & {
   documents: CreditApplicationDocument[]
   signedDocument?: CreditSignedDocument | null
   signedDocumentUrl?: string | null
+  signedDocuments?: Record<CreditSignedDocumentType, CreditSignedDocument | null>
+  signedDocumentsComplete?: boolean
+  committeeSession?: CreditCommitteeSession | null
+  memberIdentityNumber?: string | null
+  descripcionPrenda?: string | null
   checklist: CreditChecklistItem[]
   checklistComplete: boolean
   loan: CreditApplicationLoan | null
@@ -325,6 +385,7 @@ export type ManagementApplicationsResponse = {
 }
 
 export type UploadSignedDocumentInput = {
+  documentType?: CreditSignedDocumentType
   fileName: string
   contentType: string
   contentBase64: string
@@ -533,10 +594,14 @@ export const creditApi = {
       input,
     )
   },
-  async signedDocumentFile(applicationId: string, inline = true) {
+  async signedDocumentFile(
+    applicationId: string,
+    inline = true,
+    documentType?: CreditSignedDocumentType,
+  ) {
     const response = await apiClient.raw(
       `/credit/applications/${applicationId}/signed-document`,
-      { query: { inline: inline ? 1 : 0 } },
+      { query: { inline: inline ? 1 : 0, type: documentType } },
     )
     const blob = await response.blob()
     return {

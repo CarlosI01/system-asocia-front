@@ -77,6 +77,24 @@ export const institutionalConfigurationSchema = configurationSchema.extend({
       }),
     )
     .max(4, 'El PDF oficial admite hasta 4 integrantes del Comité.'),
+  creditoGastosAdministrativos: moneyText.refine(
+    (value) => Number(value) >= 0,
+    'Los gastos administrativos del crédito no pueden ser negativos.',
+  ),
+  creditoDesgravamen: moneyText.refine(
+    (value) => Number(value) >= 0,
+    'El desgravamen no puede ser negativo.',
+  ),
+  creditoAutoridades: z.object({
+    presidentaNombre: z.string().trim().max(160, 'Máximo 160 caracteres.'),
+    presidentaCedula: z.string().trim().max(40, 'Máximo 40 caracteres.'),
+    secretariaNombre: z.string().trim().max(160, 'Máximo 160 caracteres.'),
+    secretariaCedula: z.string().trim().max(40, 'Máximo 40 caracteres.'),
+    vocalNombre: z.string().trim().max(160, 'Máximo 160 caracteres.'),
+    vocalCedula: z.string().trim().max(40, 'Máximo 40 caracteres.'),
+    gerenteNombre: z.string().trim().max(160, 'Máximo 160 caracteres.'),
+    gerenteCedula: z.string().trim().max(40, 'Máximo 40 caracteres.'),
+  }),
 })
 
 export type InstitutionalConfigurationForm = z.infer<typeof institutionalConfigurationSchema>
