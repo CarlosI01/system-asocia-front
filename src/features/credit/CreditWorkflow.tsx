@@ -101,9 +101,12 @@ export function buildApplicationPdfValues(
   const submitted = application.submittedAt ?? application.createdAt
   const fecha = typeof submitted === 'string' ? submitted.slice(0, 10) : ''
 
+  const activeCommitteeMembers = committeeMembers
+    .filter((member) => member.activo !== false)
+    .sort((left, right) => (left.orden ?? 0) - (right.orden ?? 0))
   const members: CommitteeMember[] =
-    committeeMembers.length > 0
-      ? committeeMembers
+    activeCommitteeMembers.length > 0
+      ? activeCommitteeMembers
       : committeeDecision?.actorName
         ? [
             {

@@ -201,7 +201,9 @@ export default function CreditRequestForm() {
   const [documentError, setDocumentError] = useState('')
 
   function applyCommitteeConfiguration(current: CreditRequestValues): CreditRequestValues {
-    const members = configurationQuery.data?.comiteIntegrantes ?? []
+    const members = (configurationQuery.data?.comiteIntegrantes ?? [])
+      .filter((member) => member.activo !== false)
+      .sort((left, right) => (left.orden ?? 0) - (right.orden ?? 0))
     if (members.length === 0) return current
     const next: CreditRequestValues = { ...current }
     const slots = [1, 2, 3, 4] as const
@@ -219,7 +221,9 @@ export default function CreditRequestForm() {
   }
 
   useEffect(() => {
-    const members = configurationQuery.data?.comiteIntegrantes ?? []
+    const members = (configurationQuery.data?.comiteIntegrantes ?? []).filter(
+      (member) => member.activo !== false,
+    )
     if (prefilledCommitteeRef.current || members.length === 0) return
     prefilledCommitteeRef.current = true
     setValues((current) => applyCommitteeConfiguration(current))

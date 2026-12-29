@@ -5,6 +5,16 @@ export type CommitteeMember = {
   nombre: string
   cedula: string
   cargo: string
+  activo?: boolean
+  orden?: number
+}
+
+export type CommitteeMemberInput = {
+  nombre: string
+  cedula: string
+  cargo: string
+  activo: boolean
+  orden?: number
 }
 
 export type CreditAuthorities = {
@@ -51,5 +61,22 @@ export const configurationApi = {
   },
   update(input: Record<string, unknown>) {
     return apiClient.put<ApiEnvelope<SystemConfiguration>>('/configuration', input)
+  },
+  committeeMembers(signal?: AbortSignal) {
+    return apiClient.get<ApiEnvelope<CommitteeMember[]>>('/configuration/committee-members', { signal })
+  },
+  createCommitteeMember(input: CommitteeMemberInput) {
+    return apiClient.post<ApiEnvelope<SystemConfiguration>>('/configuration/committee-members', input)
+  },
+  updateCommitteeMember(index: number, input: Partial<CommitteeMemberInput> & { reason?: string }) {
+    return apiClient.patch<ApiEnvelope<SystemConfiguration>>(
+      `/configuration/committee-members/${index}`,
+      input,
+    )
+  },
+  deleteCommitteeMember(index: number) {
+    return apiClient.delete<ApiEnvelope<SystemConfiguration>>(
+      `/configuration/committee-members/${index}`,
+    )
   },
 }

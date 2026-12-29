@@ -1832,9 +1832,12 @@ function buildCommitteeVotes(
   members: CommitteeMember[] | undefined,
   saved: CreditCommitteeVote[] | null | undefined,
 ): CreditCommitteeVote[] {
-  const configured = (members ?? []).filter(
-    (member) => member.nombre.trim() || member.cedula.trim() || member.cargo.trim(),
-  )
+  const configured = (members ?? [])
+    .filter((member) => member.activo !== false)
+    .filter(
+      (member) => member.nombre.trim() || member.cedula.trim() || member.cargo.trim(),
+    )
+    .sort((left, right) => (left.orden ?? 0) - (right.orden ?? 0))
   if (configured.length > 0) {
     return configured.map((member, index) => {
       const previous =

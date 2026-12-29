@@ -26,6 +26,7 @@ export { PageHeader, StatCard } from '@/components/ui/PageHeader'
 export { Pagination } from '@/components/ui/Pagination'
 export { Separator } from '@/components/ui/Separator'
 export { Skeleton } from '@/components/ui/Skeleton'
+export { Switch } from '@/components/ui/Switch'
 export { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/States'
 export { Tabs } from '@/components/ui/Tabs'
 export {
