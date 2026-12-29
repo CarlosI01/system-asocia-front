@@ -103,6 +103,8 @@ import {
   downloadApplicationPdf,
 } from '@/features/credit/CreditWorkflow'
 import { SupportDocumentsCard } from '@/features/credit/SupportDocumentsCard'
+import { MemberStandingCard } from '@/features/credit/MemberStandingCard'
+import { CreditRequestPdfActions } from '@/features/credit/CreditRequestPdfActions'
 import {
   downloadCommitteeDocuments,
   type CommitteeDocumentKind,
@@ -1262,11 +1264,18 @@ function ApplicationDetailModal({
           ) : null}
           {pdfError ? <Alert tone="error">{pdfError}</Alert> : null}
 
+          <CreditRequestPdfActions
+            application={application}
+            committeeMembers={configuration.data?.comiteIntegrantes ?? []}
+          />
+
           <SupportDocumentsCard
             applicationId={application.id}
             documents={application.documents}
             checklist={application.checklist}
           />
+
+          <MemberStandingCard solvencia={application.solvencia} />
 
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3">
             <Button

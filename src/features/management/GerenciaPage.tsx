@@ -48,6 +48,8 @@ import {
   downloadApplicationPdf,
 } from '@/features/credit/CreditWorkflow'
 import { SupportDocumentsCard } from '@/features/credit/SupportDocumentsCard'
+import { MemberStandingCard } from '@/features/credit/MemberStandingCard'
+import { CreditRequestPdfActions } from '@/features/credit/CreditRequestPdfActions'
 import { MeetingsTab, PayFineModal } from '@/features/secretariat/SecretariatPage'
 import { useSecretariatFines, useSecretariatMembers } from '@/features/secretariat/hooks'
 import type { SecretariatFine, SecretariatFineEstado } from '@/features/secretariat/api'
@@ -548,11 +550,18 @@ function CreditApprovalDetailModal({
         ) : null}
         {pdfError ? <Alert tone="error">{pdfError}</Alert> : null}
 
+        <CreditRequestPdfActions
+          application={application}
+          committeeMembers={configuration.data?.comiteIntegrantes ?? []}
+        />
+
         <SupportDocumentsCard
           applicationId={application.id}
           documents={application.documents}
           checklist={application.checklist}
         />
+
+        <MemberStandingCard solvencia={application.solvencia} />
 
         <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
           <DetailTile label="Socio" value={application.member.name} hint={`${application.member.memberCode}${application.memberPhone ? ` · ${application.memberPhone}` : ''}`} />

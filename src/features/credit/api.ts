@@ -251,6 +251,22 @@ export type CreditCommitteeSession = {
   loanNumber: string | null
 }
 
+export type MemberSolvency = {
+  antiguedadMeses: number
+  cumpleAntiguedad: boolean
+  ahorroAcumulado: number
+  aportesPendientesCount: number
+  aportesAlDia: boolean
+  multasPendientesCount: number
+  multasPendientesTotal: number
+  sinMultas: boolean
+  creditosActivosCount: number
+  saldoDeudaTotal: number
+  cuotasVencidasCount: number
+  sinMora: boolean
+  dictamenAutomatico: 'APTO' | 'CON_OBSERVACIONES'
+}
+
 export type CreditApplicationDetail = CreditApplication & {
   publicObservations: string | null
   privateObservations: string | null
@@ -306,6 +322,7 @@ export type CreditApplicationDetail = CreditApplication & {
   checklistComplete: boolean
   loan: CreditApplicationLoan | null
   viability?: CreditViability | null
+  solvencia?: MemberSolvency | null
   tasaInteresVigente?: string | null
 }
 
