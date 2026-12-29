@@ -235,6 +235,15 @@ export type CreditCommitteeAuthorities = {
   gerenteCedula: string
 }
 
+export type CreditCommitteeVoteValue = 'A favor' | 'En contra' | 'Ausente'
+
+export type CreditCommitteeVote = {
+  nombre: string
+  cedula: string
+  cargo: string
+  voto: CreditCommitteeVoteValue
+}
+
 export type CreditCommitteeSession = {
   numeroActa: string
   ciudad: string
@@ -245,6 +254,7 @@ export type CreditCommitteeSession = {
   desgravamen: string
   descripcionPrenda: string
   autoridades: CreditCommitteeAuthorities
+  votacionComite?: CreditCommitteeVote[]
   tasaInteresAplicada: string | null
   montoAprobado: string
   totalLiquidar: string

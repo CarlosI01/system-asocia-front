@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   BadgeCheck,
   CalendarDays,
@@ -70,6 +70,8 @@ import {
 import type {
   CreditAdminApplication,
   CreditApplicationDetail,
+  CreditCommitteeVote,
+  CreditCommitteeVoteValue,
   CreditLoanSummary,
   CreditPolicy,
   LoanDetail,
@@ -97,7 +99,7 @@ import {
 import { useAuthStore } from '@/stores/useAuthStore'
 import CreditRequestForm from '@/features/credit/CreditRequestForm'
 import { useConfiguration } from '@/features/configuration/hooks'
-import type { SystemConfiguration } from '@/features/configuration/api'
+import type { CommitteeMember, SystemConfiguration } from '@/features/configuration/api'
 import {
   SignedDocumentPanel,
   downloadApplicationPdf,
@@ -1160,6 +1162,7 @@ function ApplicationDetailModal({
       gastosAdministrativos: string
       desgravamen: string
       descripcionPrenda: string
+      votacionComite: CreditCommitteeVote[]
     },
   ) {
     committeeReview.mutate(
@@ -1307,6 +1310,17 @@ function ApplicationDetailModal({
                     Tasa congelada {application.committeeSession.tasaInteresAplicada ?? '—'}% mensual ·
                     Total a liquidar {money(application.committeeSession.totalLiquidar)}
                   </p>
+                  {application.committeeSession.votacionComite?.length ? (
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                      Votación registrada:{' '}
+                      {application.committeeSession.votacionComite
+                        .map(
+                          (vote) =>
+                            `${vote.nombre || 'Integrante'}${vote.cargo ? ` (${vote.cargo})` : ''}: ${vote.voto}`,
+                        )
+                        .join(' · ')}
+                    </p>
+                  ) : null}
                 </div>
                 <Button
                   size="sm"
@@ -1804,8 +1818,64 @@ type CommitteeField =
   | 'gastosAdministrativos'
   | 'desgravamen'
   | 'amountApproved'
+  | 'votacion'
 
 type CommitteeFieldErrors = Partial<Record<CommitteeField, string>>
+
+const COMMITTEE_VOTE_OPTIONS: readonly CreditCommitteeVoteValue[] = [
+  'A favor',
+  'En contra',
+  'Ausente',
+]
+
+function buildCommitteeVotes(
+  members: CommitteeMember[] | undefined,
+  saved: CreditCommitteeVote[] | null | undefined,
+): CreditCommitteeVote[] {
+  const configured = (members ?? []).filter(
+    (member) => member.nombre.trim() || member.cedula.trim() || member.cargo.trim(),
+  )
+  if (configured.length > 0) {
+    return configured.map((member, index) => {
+      const previous =
+        saved?.find(
+          (vote) =>
+            (member.cedula.trim() &&
+              vote.cedula?.trim() === member.cedula.trim()) ||
+            vote.nombre?.trim() === member.nombre.trim(),
+        ) ?? saved?.[index]
+      return {
+        nombre: member.nombre,
+        cedula: member.cedula,
+        cargo: member.cargo,
+        voto: COMMITTEE_VOTE_OPTIONS.includes(previous?.voto as CreditCommitteeVoteValue)
+          ? (previous!.voto as CreditCommitteeVoteValue)
+          : 'A favor',
+      }
+    })
+  }
+  return (saved ?? []).map((vote) => ({
+    nombre: vote.nombre ?? '',
+    cedula: vote.cedula ?? '',
+    cargo: vote.cargo ?? '',
+    voto: COMMITTEE_VOTE_OPTIONS.includes(vote.voto) ? vote.voto : 'A favor',
+  }))
+}
+
+function committeeVotingError(votes: CreditCommitteeVote[]): string | null {
+  if (votes.length === 0) {
+    return 'No hay integrantes del Comité configurados para registrar la asistencia y votación.'
+  }
+  const aFavor = votes.filter((vote) => vote.voto === 'A favor').length
+  const enContra = votes.filter((vote) => vote.voto === 'En contra').length
+  if (aFavor < 1) {
+    return 'No se alcanza el quórum mínimo: se requiere al menos 1 voto a favor para aprobar en Comité.'
+  }
+  if (aFavor <= enContra) {
+    return `No se alcanza la mayoría a favor (${aFavor} a favor · ${enContra} en contra). Se necesitan más votos a favor que en contra para aprobar.`
+  }
+  return null
+}
 
 function CommitteeApprovalDialog({
   application,
@@ -1832,6 +1902,7 @@ function CommitteeApprovalDialog({
       gastosAdministrativos: string
       desgravamen: string
       descripcionPrenda: string
+      votacionComite: CreditCommitteeVote[]
     }
   }) => void
 }) {
@@ -1862,7 +1933,31 @@ function CommitteeApprovalDialog({
   const [observation, setObservation] = useState(
     'Aprobado en Comité; pendiente de firma para enviar a Gerencia.',
   )
+  const [votacion, setVotacion] = useState<CreditCommitteeVote[]>(() =>
+    buildCommitteeVotes(configuration?.comiteIntegrantes, session?.votacionComite),
+  )
   const [errors, setErrors] = useState<CommitteeFieldErrors>({})
+
+  useEffect(() => {
+    if (votacion.length > 0) return
+    const initial = buildCommitteeVotes(
+      configuration?.comiteIntegrantes,
+      session?.votacionComite,
+    )
+    if (initial.length > 0) setVotacion(initial)
+  }, [configuration?.comiteIntegrantes, session?.votacionComite, votacion.length])
+
+  const votosAFavor = votacion.filter((vote) => vote.voto === 'A favor').length
+  const votosEnContra = votacion.filter((vote) => vote.voto === 'En contra').length
+  const votosAusentes = votacion.filter((vote) => vote.voto === 'Ausente').length
+  const votingError = committeeVotingError(votacion)
+
+  function updateVote(index: number, voto: CreditCommitteeVoteValue) {
+    setVotacion((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? { ...item, voto } : item)),
+    )
+    clearFieldError('votacion')
+  }
 
   const amountNumber = Number(amountApproved)
   const gastosNumber = Number(gastosAdministrativos)
@@ -1941,6 +2036,10 @@ function CommitteeApprovalDialog({
       next.desgravamen =
         'Los gastos administrativos y el desgravamen no pueden superar el monto aprobado.'
     }
+    const voteError = committeeVotingError(votacion)
+    if (voteError) {
+      next.votacion = voteError
+    }
     return next
   }
 
@@ -1960,6 +2059,12 @@ function CommitteeApprovalDialog({
         gastosAdministrativos: gastosAdministrativos.trim(),
         desgravamen: desgravamen.trim(),
         descripcionPrenda: descripcionPrenda.trim(),
+        votacionComite: votacion.map((vote) => ({
+          nombre: vote.nombre.trim(),
+          cedula: vote.cedula.trim(),
+          cargo: vote.cargo.trim(),
+          voto: vote.voto,
+        })),
       },
     })
   }
@@ -2169,6 +2274,74 @@ function CommitteeApprovalDialog({
                 />
               </Field>
             </div>
+
+            <Card className="border-[#dbe6e0] bg-white">
+              <div className="space-y-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Label className="text-[11px] font-bold uppercase tracking-wide text-slate-800">
+                      Asistencia y votación del Comité
+                    </Label>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                      Registra el voto de cada integrante configurado en Configuraciones. Se
+                      requiere más votos a favor que en contra para aprobar.
+                    </p>
+                  </div>
+                  <Badge tone={votingError ? 'amber' : 'green'}>
+                    {votosAFavor} a favor · {votosEnContra} en contra · {votosAusentes} ausentes
+                  </Badge>
+                </div>
+
+                {votacion.length === 0 ? (
+                  <p className="rounded-lg border border-[#eeddbe] bg-[#fbf3e5] px-3 py-2 text-[11.5px] font-medium text-[#95621c]">
+                    No hay integrantes del Comité configurados. Agrégalos en Configuraciones para
+                    registrar la votación.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {votacion.map((vote, index) => (
+                      <div
+                        key={`${vote.cedula || vote.nombre || 'integrante'}-${index}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2e9e5] bg-[#fafbfa] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[12px] font-semibold text-slate-950">
+                            {vote.nombre || `Integrante ${index + 1}`}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {vote.cargo || 'Integrante del Comité'}
+                            {vote.cedula ? ` · C.C. ${vote.cedula}` : ''}
+                          </p>
+                        </div>
+                        <Select
+                          aria-label={`Voto de ${vote.nombre || `integrante ${index + 1}`}`}
+                          className={cn(
+                            'h-9 w-[150px] text-[12px]',
+                            vote.voto === 'A favor' && 'border-[#a9d4bc] bg-[#eef7f1]',
+                            vote.voto === 'En contra' && 'border-[#e3b6b4] bg-[#fdf1f0]',
+                            vote.voto === 'Ausente' && 'border-[#d9dfdc] bg-[#f2f4f3]',
+                          )}
+                          value={vote.voto}
+                          onChange={(event) =>
+                            updateVote(index, event.target.value as CreditCommitteeVoteValue)
+                          }
+                        >
+                          {COMMITTEE_VOTE_OPTIONS.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {votingError ? (
+                  <Alert tone={errors.votacion ? 'error' : 'warning'}>{votingError}</Alert>
+                ) : null}
+              </div>
+            </Card>
 
             <Card className="border-[#cfe6da] bg-[#f2f9f5]">
               <div className="p-4 text-[12px] text-slate-900">
