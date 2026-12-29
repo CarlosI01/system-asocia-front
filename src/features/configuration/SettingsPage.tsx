@@ -602,7 +602,11 @@ type MemberFormState = {
   activo: boolean
 }
 
-function CommitteeAuthoritiesCard({ configuration }: { configuration: SystemConfiguration }) {
+export function CommitteeAuthoritiesCard({
+  configuration,
+}: {
+  configuration: SystemConfiguration
+}) {
   const canEdit = useAuthStore((state) =>
     state.canAny(['members.manage', 'savings.collect', 'governance.manage']),
   )

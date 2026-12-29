@@ -42,6 +42,7 @@ import { ratePercent } from '@/lib/format'
 import { getErrorMessage } from '@/lib/forms'
 import { membersApi } from '@/features/members/api'
 import { configurationApi } from '@/features/configuration/api'
+import { CommitteeAuthoritiesCard } from '@/features/configuration/SettingsPage'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { cn } from '@/lib/utils'
 
@@ -492,6 +493,12 @@ export default function SettingsPage() {
         </aside>
 
         <div className="settings-main">
+          {configuration ? (
+            <div className="mb-4">
+              <CommitteeAuthoritiesCard configuration={configuration} />
+            </div>
+          ) : null}
+
           {tab === 'perfil' ? (
             <Card className="settings-panel">
               <div className="settings-panel-head">

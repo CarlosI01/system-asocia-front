@@ -17,6 +17,8 @@ function useInvalidateConfiguration() {
   return () => {
     void client.invalidateQueries({ queryKey: configurationKeys.current(scope) })
     void client.invalidateQueries({ queryKey: configurationKeys.committeeMembers(scope) })
+    void client.invalidateQueries({ queryKey: ['agro', 'configuration'] })
+    void client.invalidateQueries({ queryKey: ['agro'] })
     void client.invalidateQueries({ queryKey: ['savings', scope] })
     void client.invalidateQueries({ queryKey: ['organization', scope] })
     void client.invalidateQueries({ queryKey: ['dashboard', scope] })
