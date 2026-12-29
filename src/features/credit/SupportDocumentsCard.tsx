@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, Modal } from '@/components/ui'
 import {
   creditApi,
   type CreditApplicationDocument,
+  type CreditChecklistItem,
   type CreditSupportDocumentType,
 } from '@/features/credit/api'
 import { dateTime } from '@/lib/format'
@@ -30,9 +31,11 @@ function extensionFor(contentType: string | null | undefined): string {
 export function SupportDocumentsCard({
   applicationId,
   documents,
+  checklist,
 }: {
   applicationId: string
   documents?: CreditApplicationDocument[] | null
+  checklist?: CreditChecklistItem[] | null
 }) {
   const previewUrlRef = useRef<string | null>(null)
   const [preview, setPreview] = useState<{
@@ -54,7 +57,13 @@ export function SupportDocumentsCard({
   }, [])
 
   function latestDocument(type: CreditSupportDocumentType): CreditApplicationDocument | null {
-    const list = documents ?? []
+    const list = [...(documents ?? [])]
+    // Respaldo: si el detalle no trae `documents` completos, usa el checklist.
+    for (const item of checklist ?? []) {
+      if (item.document && !list.some((doc) => doc.id === item.document?.id)) {
+        list.push(item.document)
+      }
+    }
     for (let index = list.length - 1; index >= 0; index -= 1) {
       const item = list[index]
       if (item && item.documentType === type && item.fileId) return item

@@ -1262,6 +1262,12 @@ function ApplicationDetailModal({
           ) : null}
           {pdfError ? <Alert tone="error">{pdfError}</Alert> : null}
 
+          <SupportDocumentsCard
+            applicationId={application.id}
+            documents={application.documents}
+            checklist={application.checklist}
+          />
+
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[#fafbfa] p-3">
             <Button
               variant="secondary"
@@ -1508,11 +1514,6 @@ function ApplicationDetailModal({
               ))}
             </div>
           </div>
-
-          <SupportDocumentsCard
-            applicationId={application.id}
-            documents={application.documents}
-          />
 
           {showSignedDocumentPanel ? (
             <SignedDocumentPanel

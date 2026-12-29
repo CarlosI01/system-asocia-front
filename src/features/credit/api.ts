@@ -361,6 +361,7 @@ export type CreditAdminApplication = CreditApplication & {
   committeeDecision?: CreditDecision | null
   decisions?: CreditDecision[]
   signedDocument?: CreditSignedDocument | null
+  documents?: CreditApplicationDocument[]
   loan?: CreditLoanSummary | null
   viability?: CreditViability | null
   tasaInteresVigente?: string | null

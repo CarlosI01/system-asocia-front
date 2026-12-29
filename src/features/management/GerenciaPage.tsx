@@ -548,6 +548,12 @@ function CreditApprovalDetailModal({
         ) : null}
         {pdfError ? <Alert tone="error">{pdfError}</Alert> : null}
 
+        <SupportDocumentsCard
+          applicationId={application.id}
+          documents={application.documents}
+          checklist={application.checklist}
+        />
+
         <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
           <DetailTile label="Socio" value={application.member.name} hint={`${application.member.memberCode}${application.memberPhone ? ` · ${application.memberPhone}` : ''}`} />
           <DetailTile label="Producto" value={application.product.name} />
@@ -595,11 +601,6 @@ function CreditApprovalDetailModal({
             </p>
           )}
         </div>
-
-        <SupportDocumentsCard
-          applicationId={application.id}
-          documents={application.documents}
-        />
 
         <SignedDocumentPanel
           applicationId={application.id}
